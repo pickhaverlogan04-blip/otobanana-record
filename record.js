@@ -5,7 +5,7 @@ const path = require('path');
 const LIVE_ID = process.env.LIVE_ID;
 const OUT = process.env.OUT_DIR || 'out';
 const TITLE = process.env.TITLE || '';
-const API = 'https://api.v2.otobanana.com/api/users/a28c1be1-bb11-43fc-935a-c6c85bbb40e7/livestreams/?is_adult=1';
+const API = 'https://otobanana.com/api/livestreams?streamerId=a28c1be1-bb11-43fc-935a-c6c85bbb40e7';
 
 if (!LIVE_ID) {
   console.log('no LIVE_ID, exit');
@@ -24,7 +24,7 @@ async function stillLive() {
   try {
     const r = await fetch(API, { headers: { Accept: 'application/json' } });
     const j = await r.json();
-    const live = (j.data || []).find((x) => x.is_open && x.post && x.post.id === LIVE_ID);
+    const live = (j.items || []).find((x) => x.status === 'live' && x.id === LIVE_ID);
     return !!live;
   } catch (e) {
     console.log('api check err', e.message);
@@ -82,7 +82,7 @@ async function stillLive() {
 
   await page.addInitScript({ path: 'recorder.js' });
 
-  const url = `https://otobanana.com/deep/livestream/${LIVE_ID}`;
+  const url = `https://otobanana.com/livestreams/${LIVE_ID}`;
   console.log('goto', url);
   await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 60000 }).catch((e) => console.log('goto err', e.message));
 

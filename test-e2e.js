@@ -28,22 +28,23 @@ const OUT = 'out';
   await page.addInitScript({ path: 'recorder.js' });
   await page.goto('about:blank');
 
-  const r = await page.evaluate(async (src) => {
+  const r = await page.evaluate(async () => {
     try {
       const AC = window.AudioContext || window.webkitAudioContext;
       const ac = new AC();
-      const res = await fetch(src);
-      const arr = await res.arrayBuffer();
-      const buf = await ac.decodeAudioData(arr);
-      const node = ac.createBufferSource();
-      node.buffer = buf;
-      node.loop = true;
-      node.connect(ac.destination);
-      node.start();
+      const osc = ac.createOscillator();
+      const gain = ac.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = 440;
+      gain.gain.value = 0.35;
+      osc.connect(gain);
+      gain.connect(ac.destination);
+      osc.start();
       await ac.resume();
-      return 'playing ' + buf.duration.toFixed(1) + 's state=' + ac.state;
+      window.__testOsc = osc;
+      return 'oscillating 440Hz state=' + ac.state;
     } catch (e) { return 'err:' + e.message; }
-  }, MP3);
+  });
   console.log('setup:', r);
 
   for (let i = 0; i < 5; i++) {

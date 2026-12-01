@@ -35,7 +35,7 @@ const OUT = 'out';
 
   const r = await page.evaluate(async () => {
     try {
-      const s = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
+      const s = await navigator.mediaDevices.getDisplayMedia({ audio: true, video: false });
       const at = s.getAudioTracks();
       const vt = s.getVideoTracks();
       window.__cap = s;

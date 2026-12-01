@@ -13,7 +13,6 @@ const OUT = 'out';
       '--enable-usermedia-screen-capturing',
       '--allow-http-screen-capture',
       '--use-fake-ui-for-media-stream',
-      '--auto-accept-camera-and-microphone-capture',
     ],
   });
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });

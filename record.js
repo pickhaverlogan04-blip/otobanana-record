@@ -86,26 +86,28 @@ async function stillLive() {
   console.log('goto', url);
   await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 60000 }).catch((e) => console.log('goto err', e.message));
 
-  // 进入直播间：点掉「参加ルール」弹窗，否则播放器不启动、音频永远 muted
+  // 入场点击：注入脚本已在页面内自动轮询点击（见 recorder.js autoEnter），
+  // 这里只做一次带超时的兜底，避免页面主线程繁忙时 evaluate 永久挂起。
   page.on('crash', () => console.log('PAGE CRASHED'));
   try {
-    await page.waitForTimeout(5000);
-    const clicked = await page.evaluate(() => {
-      try {
-        const btns = Array.from(document.querySelectorAll('button'));
-        const b = btns.find((x) => /確認して配信に参加する|配信に参加する|参加する|入室/.test((x.innerText || '')));
-        if (b) { b.click(); return (b.innerText || '').trim().slice(0, 40); }
-        return null;
-      } catch (e) { return 'ERR:' + e.message; }
-    });
-    console.log('ENTER click result:', clicked === null ? 'no-button' : clicked);
-    await page.waitForTimeout(4000);
-    const after = await page.evaluate(() => ({
-      url: location.href,
-      hasModal: !!document.querySelector('.ui-modal'),
-      mediaEls: document.querySelectorAll('audio,video').length,
-    })).catch((e) => ({ err: e.message }));
-    console.log('after-enter:', JSON.stringify(after));
+    await page.waitForTimeout(6000);
+    const clickRes = await Promise.race([
+      page.evaluate(() => {
+        try {
+          const btns = Array.from(document.querySelectorAll('button'));
+          const b = btns.find((x) => /確認して配信に参加する|配信に参加する|参加する|入室/.test((x.innerText || '')));
+          if (b) { b.click(); return 'clicked:' + (b.innerText || '').trim().slice(0, 24); }
+          return 'no-button(' + btns.length + ')';
+        } catch (e) { return 'ERR:' + e.message; }
+      }),
+      new Promise((r) => setTimeout(() => r('evaluate-timeout'), 8000)),
+    ]);
+    console.log('ENTER fallback:', clickRes);
+    const st = await Promise.race([
+      page.evaluate(() => ({ rec: window.__recState || null, media: document.querySelectorAll('audio,video').length })),
+      new Promise((r) => setTimeout(() => r({ timeout: true }), 8000)),
+    ]);
+    console.log('ENTER state:', JSON.stringify(st));
   } catch (e) {
     console.log('enter err', e.message);
   }

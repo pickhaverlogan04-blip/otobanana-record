@@ -230,6 +230,36 @@
     S.phase = 'stopped';
   };
 
+  // 自动入场：页面主线程内轮询点掉「参加ルール」弹窗，避免依赖外部 CDP evaluate
+  (function autoEnter() {
+    var tries = 0;
+    var timer = setInterval(function () {
+      tries++;
+      if (S.entered || tries > 40) {
+        if (tries > 40 && !S.entered) { S.enterState = 'timeout'; }
+        clearInterval(timer);
+        return;
+      }
+      try {
+        var btns = document.querySelectorAll('button');
+        for (var i = 0; i < btns.length; i++) {
+          var t = btns[i].innerText || '';
+          if (/確認して配信に参加する|配信に参加する|参加する|入室/.test(t)) {
+            btns[i].click();
+            S.entered = true;
+            S.enterText = t.trim().slice(0, 30);
+            S.enterAt = tries;
+            clearInterval(timer);
+            return;
+          }
+        }
+        S.enterState = 'waiting:' + tries;
+      } catch (e) {
+        S.err = 'enter:' + e.message;
+      }
+    }, 1500);
+  })();
+
   // 自检：若长时间没有任何音频分片，尝试重建录制器
   setInterval(function () {
     if (!started) return;

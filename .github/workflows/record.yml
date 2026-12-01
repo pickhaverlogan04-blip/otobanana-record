@@ -85,7 +85,7 @@ jobs:
           (parec -d vsink.monitor --format=s16le --rate=48000 --channels=2 --file-format=raw > out/audio.pcm 2> out/parec.err) &
           PAREC_PID=$!
           echo "parec pid=$PAREC_PID"
-          xvfb-run -a --server-args="-screen 0 1280x900x24" node record.js || echo "record.js exited non-zero"
+          node record.js || echo "record.js exited non-zero"
           sleep 3
           kill $PAREC_PID 2>/dev/null || true
           sleep 2

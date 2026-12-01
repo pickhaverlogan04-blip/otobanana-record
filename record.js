@@ -86,6 +86,38 @@ async function stillLive() {
   console.log('goto', url);
   await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 60000 }).catch((e) => console.log('goto err', e.message));
 
+  // 进入直播间：点掉「参加ルール」弹窗，否则播放器不启动、音频永远 muted
+  try {
+    await page.waitForTimeout(4000);
+    const enterSels = [
+      'button:has-text("確認して配信に参加する")',
+      'button:has-text("配信に参加する")',
+      'button:has-text("参加する")',
+      'button:has-text("入室")',
+    ];
+    let entered = false;
+    for (const sel of enterSels) {
+      const loc = page.locator(sel).first();
+      const n = await loc.count().catch(() => 0);
+      if (n > 0) {
+        await loc.click({ timeout: 6000 }).catch((e) => console.log('click err', e.message));
+        console.log('ENTER clicked:', sel);
+        entered = true;
+        break;
+      }
+    }
+    if (!entered) console.log('ENTER button not found (maybe already joined)');
+    await page.waitForTimeout(3000);
+    const after = await page.evaluate(() => ({
+      url: location.href,
+      hasModal: !!document.querySelector('.ui-modal'),
+      mediaEls: document.querySelectorAll('audio,video').length,
+    }));
+    console.log('after-enter:', JSON.stringify(after));
+  } catch (e) {
+    console.log('enter err', e.message);
+  }
+
   const started = Date.now();
   let lastLog = 0;
   let volChecks = 0;

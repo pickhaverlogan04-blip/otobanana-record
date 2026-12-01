@@ -238,36 +238,48 @@
     S.phase = 'stopped';
   };
 
-  // 自动入场：页面主线程内轮询点掉「参加ルール」弹窗，避免依赖外部 CDP evaluate
+  // 自动入场：页面主线程内轮询点掉「参加ルール」弹窗；点完确认播放器出现，没出现就重试
   (function autoEnter() {
     var tries = 0;
+    var lastClick = 0;
     var timer = setInterval(function () {
       tries++;
-      if (S.entered || tries > 40) {
-        if (tries > 40 && !S.entered) { S.enterState = 'timeout'; }
-        clearInterval(timer);
-        return;
-      }
       try {
-        var btns = document.querySelectorAll('button');
-        for (var i = 0; i < btns.length; i++) {
-          var t = btns[i].innerText || '';
-          if (/確認して配信に参加する|配信に参加する|参加する|入室/.test(t)) {
-            btns[i].click();
-            S.entered = true;
-            S.enterText = t.trim().slice(0, 30);
-            S.enterAt = tries;
-            clearInterval(timer);
-            return;
-          }
+        var media = document.querySelectorAll('audio,video').length;
+        S.mediaCount = media;
+        if (S.entered && media > 0) {
+          S.enterState = 'in-room';
+          clearInterval(timer);
+          return;
         }
-        S.enterState = 'waiting:' + tries;
+        if (tries > 90) {
+          S.enterState = S.entered ? 'no-media' : 'no-button';
+          clearInterval(timer);
+          return;
+        }
+        // 已点过但 12 秒还没播放器，允许再点一次
+        if (S.entered && Date.now() - lastClick > 12000) S.entered = false;
+
+        if (!S.entered) {
+          var btns = document.querySelectorAll('button');
+          for (var i = 0; i < btns.length; i++) {
+            var t = btns[i].innerText || '';
+            if (/確認して配信に参加する|配信に参加する|参加する|入室/.test(t)) {
+              btns[i].click();
+              S.entered = true;
+              S.enterText = t.trim().slice(0, 30);
+              S.enterAt = tries;
+              lastClick = Date.now();
+              return;
+            }
+          }
+          S.enterState = 'waiting:' + tries;
+        }
       } catch (e) {
         S.err = 'enter:' + e.message;
       }
-    }, 1500);
+    }, 1000);
   })();
-
   // 自检：若长时间没有任何音频分片，尝试重建录制器
   setInterval(function () {
     if (!started) return;

@@ -101,17 +101,34 @@ jobs:
         run: |
           rm -rf out/video || true
           ls -la out || true
+          measure() {
+            ffmpeg -hide_banner -i "$1" -af volumedetect -f null - 2>&1 | grep -o 'mean_volume: [-0-9.]*' | head -1 | grep -o '[-0-9.]*$'
+          }
           AUDIO=""
-          if [ -s out/audio.pcm ]; then
-            echo "convert system capture (parec)"
-            ffmpeg -y -f s16le -ar 48000 -ac 2 -i out/audio.pcm -c:a aac -b:a 192k "out/system.m4a" || true
-            if [ -s out/system.m4a ]; then AUDIO="out/system.m4a"; echo "audio source: system"; fi
-          fi
-          if [ -z "$AUDIO" ] && ls out/part_*.webm >/dev/null 2>&1; then
+          # 1) 优先页面 MediaRecorder（进入房间后这条能拿到真实音频）
+          if ls out/part_*.webm >/dev/null 2>&1; then
             echo "convert page capture (mediarecorder)"
             cat $(ls out/part_*.webm | sort) > out/all.webm
             ffmpeg -y -i out/all.webm -vn -c:a aac -b:a 192k "out/recording.m4a" || true
-            if [ -s out/recording.m4a ]; then AUDIO="out/recording.m4a"; echo "audio source: page"; fi
+            if [ -s out/recording.m4a ]; then
+              MV=$(measure out/recording.m4a)
+              echo "page audio mean_volume=$MV"
+              if [ -n "$MV" ] && awk -v v="$MV" 'BEGIN{exit !(v+0 > -80)}'; then
+                AUDIO="out/recording.m4a"; echo "audio source: page"
+              fi
+            fi
+          fi
+          # 2) 页面录音无效时再用系统录音
+          if [ -z "$AUDIO" ] && [ -s out/audio.pcm ]; then
+            echo "convert system capture (parec)"
+            ffmpeg -y -f s16le -ar 48000 -ac 2 -i out/audio.pcm -c:a aac -b:a 192k "out/system.m4a" || true
+            if [ -s out/system.m4a ]; then
+              MV=$(measure out/system.m4a)
+              echo "system audio mean_volume=$MV"
+              if [ -n "$MV" ] && awk -v v="$MV" 'BEGIN{exit !(v+0 > -80)}'; then
+                AUDIO="out/system.m4a"; echo "audio source: system"
+              fi
+            fi
           fi
           if [ -n "$AUDIO" ] && [ -s out/screen.webm ]; then
             echo "merge screen video + audio ($AUDIO)"

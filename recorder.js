@@ -162,7 +162,8 @@
   };
 
   function fromTrack(track) {
-    S.tracks++;
+    if (S.trackHandled) return;
+    S.trackHandled = true;
     try { if (track.muted) S.muted = true; } catch (e) {}
     if (started && S.chunks > 0) return;
     try {
@@ -194,13 +195,20 @@
     }
   }
 
+  var seenTrackIds = {};
   var OrigPC = window.RTCPeerConnection;
   if (OrigPC) {
     var Wrapped = function (cfg, cons) {
       var pc = new OrigPC(cfg, cons);
       try {
         pc.addEventListener('track', function (e) {
-          if (e.track && e.track.kind === 'audio') fromTrack(e.track);
+          if (!e.track || e.track.kind !== 'audio') return;
+          var tid = String(e.track.id || '');
+          if (tid && seenTrackIds[tid]) return;
+          if (tid) seenTrackIds[tid] = true;
+          if (S.tracks > 8) return; // 防重复触发导致递归爆炸
+          S.tracks++;
+          fromTrack(e.track);
         });
       } catch (err) {}
       return pc;

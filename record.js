@@ -34,8 +34,10 @@ async function stillLive() {
 
 (async () => {
   fs.mkdirSync(OUT, { recursive: true });
+  const HEADLESS = process.env.HEADLESS !== '0';
+  console.log('headless=' + HEADLESS);
   const browser = await chromium.launch({
-    headless: false,
+    headless: HEADLESS,
     args: [
       '--autoplay-policy=no-user-gesture-required',
       '--disable-blink-features=AutomationControlled',

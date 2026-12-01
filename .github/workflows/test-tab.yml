@@ -1,0 +1,59 @@
+name: test-tab
+
+on:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Cache playwright
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: pw-chromium-Linux-v1
+
+      - name: Install deps
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y ffmpeg pulseaudio pulseaudio-utils xvfb
+          npm install --no-audit --no-fund
+          npx playwright install --with-deps chromium
+
+      - name: Tab capture test
+        run: |
+          mkdir -p out
+          export XDG_RUNTIME_DIR=/tmp/xdg
+          mkdir -p $XDG_RUNTIME_DIR && chmod 700 $XDG_RUNTIME_DIR
+          pulseaudio -D --exit-idle-time=-1 --log-target=file:/tmp/pulse.log || true
+          sleep 3
+          pactl load-module module-null-sink sink_name=vsink rate=48000 channels=2 || true
+          pactl set-default-sink vsink || true
+          xvfb-run -a --server-args="-screen 0 1280x900x24" node test-tab.js || true
+          ls -la out || true
+          if ls out/part_*.webm >/dev/null 2>&1; then
+            cat $(ls out/part_*.webm | sort) > out/all.webm
+            echo "=== ffprobe ==="
+            ffprobe -v error -show_entries stream=codec_name,channels,sample_rate -of default=noprint_wrappers=1 out/all.webm || true
+            echo "=== volume ==="
+            ffmpeg -hide_banner -i out/all.webm -af volumedetect -f null - 2>&1 | grep -E 'mean_volume|max_volume' || true
+            ffmpeg -y -i out/all.webm -vn -c:a aac -b:a 192k out/tab.m4a || true
+            ls -la out
+          else
+            echo "NO AUDIO CHUNKS"
+          fi
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tab-test
+          path: out
+          retention-days: 3
+          if-no-files-found: warn

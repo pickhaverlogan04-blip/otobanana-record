@@ -166,13 +166,27 @@
     try { if (track.muted) S.muted = true; } catch (e) {}
     if (started && S.chunks > 0) return;
     try {
+      // 关键：先把远端音轨挂到 <audio> 上播放，否则浏览器不会消费它，track 会一直 muted
+      var ms0 = new MediaStream([track]);
+      var el = document.createElement('audio');
+      el.id = '__rec_sink';
+      el.srcObject = ms0;
+      el.autoplay = true;
+      el.muted = false;
+      el.volume = 1.0;
+      el.style.display = 'none';
+      (document.body || document.documentElement).appendChild(el);
+      var p = el.play();
+      if (p && p.catch) p.catch(function (e) { S.err = 'play:' + e.message; });
+
       var AC2 = window.AudioContext || window.webkitAudioContext;
       var ctx = new AC2();
-      var src = ctx.createMediaStreamSource(new MediaStream([track]));
+      var src = ctx.createMediaStreamSource(ms0);
       var dest = ctx.createMediaStreamDestination();
       src.connect(dest);
       try { ctx.resume(); } catch (e) {}
       S.ctxState = ctx.state;
+      S.sinkEl = true;
       started = true;
       startRec(dest.stream, 'track-ctx');
     } catch (e) {

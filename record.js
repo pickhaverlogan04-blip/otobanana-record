@@ -87,37 +87,28 @@ async function stillLive() {
   await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 60000 }).catch((e) => console.log('goto err', e.message));
 
   // 进入直播间：点掉「参加ルール」弹窗，否则播放器不启动、音频永远 muted
+  page.on('crash', () => console.log('PAGE CRASHED'));
   try {
+    await page.waitForTimeout(5000);
+    const clicked = await page.evaluate(() => {
+      try {
+        const btns = Array.from(document.querySelectorAll('button'));
+        const b = btns.find((x) => /確認して配信に参加する|配信に参加する|参加する|入室/.test((x.innerText || '')));
+        if (b) { b.click(); return (b.innerText || '').trim().slice(0, 40); }
+        return null;
+      } catch (e) { return 'ERR:' + e.message; }
+    });
+    console.log('ENTER click result:', clicked === null ? 'no-button' : clicked);
     await page.waitForTimeout(4000);
-    const enterSels = [
-      'button:has-text("確認して配信に参加する")',
-      'button:has-text("配信に参加する")',
-      'button:has-text("参加する")',
-      'button:has-text("入室")',
-    ];
-    let entered = false;
-    for (const sel of enterSels) {
-      const loc = page.locator(sel).first();
-      const n = await loc.count().catch(() => 0);
-      if (n > 0) {
-        await loc.click({ timeout: 6000 }).catch((e) => console.log('click err', e.message));
-        console.log('ENTER clicked:', sel);
-        entered = true;
-        break;
-      }
-    }
-    if (!entered) console.log('ENTER button not found (maybe already joined)');
-    await page.waitForTimeout(3000);
     const after = await page.evaluate(() => ({
       url: location.href,
       hasModal: !!document.querySelector('.ui-modal'),
       mediaEls: document.querySelectorAll('audio,video').length,
-    }));
+    })).catch((e) => ({ err: e.message }));
     console.log('after-enter:', JSON.stringify(after));
   } catch (e) {
     console.log('enter err', e.message);
   }
-
   const started = Date.now();
   let lastLog = 0;
   let volChecks = 0;

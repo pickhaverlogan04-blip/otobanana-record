@@ -9,6 +9,10 @@ on:
         description: 'livestream post id (empty = auto detect)'
         required: false
         default: ''
+      streamer_uid:
+        description: 'streamer uid (empty = scan all monitored)'
+        required: false
+        default: ''
 
 concurrency:
   group: otobanana-record
@@ -21,24 +25,48 @@ jobs:
       live_id: ${{ steps.detect.outputs.live_id }}
       title: ${{ steps.detect.outputs.title }}
       avatar: ${{ steps.detect.outputs.avatar }}
+      streamer_uid: ${{ steps.detect.outputs.streamer_uid }}
+      short_id: ${{ steps.detect.outputs.short_id }}
     steps:
       - id: detect
         run: |
           set -e
-          STREAMER=a28c1be1-bb11-43fc-935a-c6c85bbb40e7
-          AVATAR=$(curl -s --max-time 30 "https://otobanana.com/api/users/$STREAMER/" | jq -r '.avatarUrl // empty')
+          # 监控列表（可继续追加 uid）
+          ALL="a28c1be1-bb11-43fc-935a-c6c85bbb40e7 8a1bb465-3212-4041-b051-47df7b553a8f"
+          IN_UID="${{ github.event.inputs.streamer_uid }}"
           ID="${{ github.event.inputs.live_id }}"
-          if [ -z "$ID" ]; then
-            RESP=$(curl -s --max-time 30 "https://otobanana.com/api/livestreams?streamerId=$STREAMER")
-            ID=$(echo "$RESP" | jq -r '[.items[] | select(.status == "live")][0].id // empty')
-            TITLE=$(echo "$RESP" | jq -r '[.items[] | select(.status == "live")][0].title // empty')
-          else
+          FOUND_UID=""
+          TITLE=""
+
+          if [ -n "$ID" ]; then
+            FOUND_UID="${IN_UID:-a28c1be1-bb11-43fc-935a-c6c85bbb40e7}"
             TITLE="manual"
+          else
+            if [ -n "$IN_UID" ]; then SCAN="$IN_UID"; else SCAN="$ALL"; fi
+            for SID in $SCAN; do
+              RESP=$(curl -s --max-time 30 "https://otobanana.com/api/livestreams?streamerId=$SID")
+              TMP=$(echo "$RESP" | jq -r '[.items[] | select(.status == "live")][0].id // empty')
+              if [ -n "$TMP" ]; then
+                ID="$TMP"
+                FOUND_UID="$SID"
+                TITLE=$(echo "$RESP" | jq -r '[.items[] | select(.status == "live")][0].title // empty')
+                break
+              fi
+            done
           fi
+
+          AVATAR=""
+          if [ -n "$FOUND_UID" ]; then
+            AVATAR=$(curl -s --max-time 30 "https://otobanana.com/api/users/$FOUND_UID/" | jq -r '.avatarUrl // empty')
+          fi
+          SHORT=$(echo "$FOUND_UID" | cut -c1-8)
+
           echo "live_id=$ID" >> $GITHUB_OUTPUT
           echo "title=$TITLE" >> $GITHUB_OUTPUT
           echo "avatar=$AVATAR" >> $GITHUB_OUTPUT
-          echo "detected live_id=$ID title=$TITLE avatar=$AVATAR"
+          echo "streamer_uid=$FOUND_UID" >> $GITHUB_OUTPUT
+          echo "short_id=$SHORT" >> $GITHUB_OUTPUT
+          echo "detected live_id=$ID uid=$FOUND_UID title=$TITLE"
 
   record:
     needs: check
@@ -69,6 +97,7 @@ jobs:
         env:
           LIVE_ID: ${{ needs.check.outputs.live_id }}
           OTO_COOKIES: ${{ secrets.OTO_COOKIES }}
+          STREAMER_UID: ${{ needs.check.outputs.streamer_uid }}
           OUT_DIR: out
           TITLE: ${{ needs.check.outputs.title }}
         run: |
@@ -182,7 +211,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: success()
         with:
-          name: live-${{ needs.check.outputs.live_id }}-${{ github.run_id }}
+          name: live-${{ needs.check.outputs.short_id }}-${{ needs.check.outputs.live_id }}-${{ github.run_id }}
           path: out
           retention-days: 30
           if-no-files-found: warn

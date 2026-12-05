@@ -5,7 +5,8 @@ const path = require('path');
 const LIVE_ID = process.env.LIVE_ID;
 const OUT = process.env.OUT_DIR || 'out';
 const TITLE = process.env.TITLE || '';
-const API = 'https://otobanana.com/api/livestreams?streamerId=a28c1be1-bb11-43fc-935a-c6c85bbb40e7';
+const STREAMER = process.env.STREAMER_UID || 'a28c1be1-bb11-43fc-935a-c6c85bbb40e7';
+const API = 'https://otobanana.com/api/livestreams?streamerId=' + STREAMER;
 
 if (!LIVE_ID) {
   console.log('no LIVE_ID, exit');

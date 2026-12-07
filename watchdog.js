@@ -2,6 +2,8 @@ const TOKEN = process.env.GH_PAT || process.env.GITHUB_TOKEN;
 const REPO = process.env.GITHUB_REPOSITORY;
 const SLEEP = 25000;
 const MAX_RUN_MS = 5.6 * 3600 * 1000;
+const FETCH_TIMEOUT = 15000;
+const MAX_CONSECUTIVE_FAIL = 12; // 连续失败 12 次（约 5 分钟）就退出，交给 cron 兜底重启
 
 // 监控中的主播
 const STREAMERS = [
@@ -11,64 +13,107 @@ const STREAMERS = [
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// 带超时的 fetch：避免网络抖动把整个轮询循环卡死
+async function fetchT(url, opts) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), FETCH_TIMEOUT);
+  try {
+    return await fetch(url, Object.assign({}, opts || {}, { signal: ctrl.signal }));
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function getLive(uid) {
   try {
-    const r = await fetch(`https://otobanana.com/api/livestreams?streamerId=${uid}`, {
+    const r = await fetchT(`https://otobanana.com/api/livestreams?streamerId=${uid}`, {
       headers: {
         Accept: 'application/json',
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+        'User-Agent':
+          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
       },
     });
     if (!r.ok) {
       console.log('api status', uid, r.status);
-      return null;
+      return { err: 'status ' + r.status };
     }
     const j = await r.json();
-    return (j.items || []).find((x) => x.status === 'live') || null;
+    const live = (j.items || []).find((x) => x.status === 'live');
+    return { live: live || null };
   } catch (e) {
     console.log('api err', uid, e.message);
-    return null;
+    return { err: e.message };
   }
 }
 
 async function dispatch(workflow, inputs) {
   const url = `https://api.github.com/repos/${REPO}/actions/workflows/${workflow}/dispatches`;
-  const r = await fetch(url, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${TOKEN}`,
-      Accept: 'application/vnd.github+json',
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({ ref: 'main', inputs: inputs || {} }),
-  });
-  console.log('dispatch', workflow, r.status, JSON.stringify(inputs || {}));
-  return r.ok;
+  try {
+    const r = await fetchT(url, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${TOKEN}`,
+        Accept: 'application/vnd.github+json',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ ref: 'main', inputs: inputs || {} }),
+    });
+    console.log('dispatch', workflow, r.status, JSON.stringify(inputs || {}));
+    return r.ok;
+  } catch (e) {
+    console.log('dispatch err', workflow, e.message);
+    return false;
+  }
 }
 
 (async () => {
   const start = Date.now();
   const seen = new Set();
   let rounds = 0;
+  let consecutiveFail = 0;
   console.log('watchdog start', new Date().toISOString(), 'monitoring', STREAMERS.length);
 
   while (Date.now() - start < MAX_RUN_MS) {
     rounds++;
+    let roundOk = false;
+
     for (const s of STREAMERS) {
-      const live = await getLive(s.uid);
+      const res = await getLive(s.uid);
+      if (res.err) continue;
+      roundOk = true;
+      const live = res.live;
       if (!live) continue;
       const key = s.uid + '|' + live.id;
       console.log('LIVE', s.name, live.id, live.title || '');
       if (!seen.has(key)) {
         seen.add(key);
-        await dispatch('record.yml', { live_id: live.id, streamer_uid: s.uid });
+        const ok = await dispatch('record.yml', { live_id: live.id, streamer_uid: s.uid });
+        if (!ok) {
+          // 派发失败就移出 seen，下一轮再试
+          seen.delete(key);
+          console.log('dispatch failed, will retry next round');
+        }
       }
     }
-    if (rounds % 40 === 0) {
-      console.log('round', rounds, 'at', new Date().toISOString());
+
+    if (roundOk) {
+      consecutiveFail = 0;
+    } else {
+      consecutiveFail++;
+      console.log('round failed, consecutive =', consecutiveFail);
+      if (consecutiveFail >= MAX_CONSECUTIVE_FAIL) {
+        console.log('too many consecutive failures, exit to let cron restart');
+        break;
+      }
     }
+
+    // 每轮都打心跳（便于排查"是不是卡住了"）
+    console.log('round', rounds, 'ok=' + roundOk, 'at', new Date().toISOString());
     await sleep(SLEEP);
   }
-  console.log('watchdog timeout, chaining next');
-  await dispatch('watchdog.yml', {});
+
+  if (Date.now() - start >= MAX_RUN_MS) {
+    console.log('watchdog timeout, chaining next');
+    await dispatch('watchdog.yml', {});
+  }
 })();

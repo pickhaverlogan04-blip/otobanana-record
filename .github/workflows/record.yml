@@ -13,10 +13,6 @@ on:
         description: 'streamer uid (empty = scan all monitored)'
         required: false
         default: ''
-      max_sec:
-        description: 'max record seconds (0 = no limit, for testing)'
-        required: false
-        default: '0'
 
 concurrency:
   group: otobanana-record
@@ -43,8 +39,19 @@ jobs:
           TITLE=""
 
           if [ -n "$ID" ]; then
-            FOUND_UID="${IN_UID:-a28c1be1-bb11-43fc-935a-c6c85bbb40e7}"
-            TITLE="manual"
+            # 手动指定 live_id 时：优先用传入 uid，否则从全局在播列表反查真实主播
+            if [ -n "$IN_UID" ]; then
+              FOUND_UID="$IN_UID"
+            else
+              GLOBAL=$(curl -s --max-time 30 "https://otobanana.com/api/livestreams")
+              FOUND_UID=$(echo "$GLOBAL" | jq -r --arg id "$ID" '.items[] | select(.id == $id) | .streamerId' | head -1)
+              TITLE=$(echo "$GLOBAL" | jq -r --arg id "$ID" '.items[] | select(.id == $id) | .title' | head -1)
+              if [ -z "$FOUND_UID" ]; then
+                echo "warn: cannot resolve streamer for $ID, fallback to default"
+                FOUND_UID="a28c1be1-bb11-43fc-935a-c6c85bbb40e7"
+              fi
+            fi
+            if [ -z "$TITLE" ]; then TITLE="live"; fi
           else
             if [ -n "$IN_UID" ]; then SCAN="$IN_UID"; else SCAN="$ALL"; fi
             for SID in $SCAN; do
@@ -102,7 +109,6 @@ jobs:
           LIVE_ID: ${{ needs.check.outputs.live_id }}
           OTO_COOKIES: ${{ secrets.OTO_COOKIES }}
           STREAMER_UID: ${{ needs.check.outputs.streamer_uid }}
-          MAX_SEC: ${{ github.event.inputs.max_sec }}
           OUT_DIR: out
           TITLE: ${{ needs.check.outputs.title }}
         run: |

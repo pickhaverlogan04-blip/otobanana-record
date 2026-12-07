@@ -251,7 +251,7 @@ jobs:
           if [ -z "$TITLE_CN" ]; then TITLE_CN="$RAW_TITLE"; fi
           echo "title: $RAW_TITLE -> $TITLE_CN"
 
-          CAP="${NAME} | ${TITLE_CN} | ${DATE} | ${DUR_TXT}"
+          CAP="#${NAME} | ${TITLE_CN} | ${DATE} | ${DUR_TXT}"
 
           # 封面：取视频中间帧
           THUMB=/tmp/thumb.jpg

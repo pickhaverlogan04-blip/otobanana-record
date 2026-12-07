@@ -231,7 +231,33 @@ jobs:
           NAME="none"
           if [ "$WHO" = "a28c1be1" ]; then NAME="のん"; fi
           if [ "$WHO" = "8a1bb465" ]; then NAME="かも"; fi
-          CAP="录播 ${NAME} | ${TITLE:-直播}"
+
+          # 时长
+          DUR=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$FILE" | cut -d. -f1)
+          DUR=${DUR:-0}
+          DUR_TXT="$((DUR / 60))分$(printf '%02d' $((DUR % 60)))秒"
+
+          # 日期（录制当天，北京时间）
+          DATE=$(TZ=Asia/Shanghai date +%Y-%m-%d)
+
+          # 标题翻译（日→中），失败就用原文
+          RAW_TITLE="${TITLE:-直播}"
+          TITLE_CN=$(curl -s --max-time 15 --get "https://translate.googleapis.com/translate_a/single" \
+            --data-urlencode "client=gtx" \
+            --data-urlencode "sl=auto" \
+            --data-urlencode "tl=zh-CN" \
+            --data-urlencode "dt=t" \
+            --data-urlencode "q=${RAW_TITLE}" 2>/dev/null | jq -r '.[0][0][0] // empty' 2>/dev/null || true)
+          if [ -z "$TITLE_CN" ]; then TITLE_CN="$RAW_TITLE"; fi
+          echo "title: $RAW_TITLE -> $TITLE_CN"
+
+          CAP="${NAME} | ${TITLE_CN} | ${DATE} | ${DUR_TXT}"
+
+          # 封面：取视频中间帧
+          THUMB=/tmp/thumb.jpg
+          MID=$((DUR / 2))
+          ffmpeg -y -hide_banner -loglevel error -ss "$MID" -i "$FILE" -frames:v 1 -vf "scale=320:-2" "$THUMB" 2>/dev/null || true
+
           mkdir -p /tmp/tgdata && chmod 777 /tmp/tgdata
           docker run -d --name tgapi -p 8081:8081 \
             -v /tmp/tgdata:/var/lib/telegram-bot-api \
@@ -248,12 +274,13 @@ jobs:
             docker logs tgapi 2>&1 | tail -30 || true
             exit 1
           fi
-          DUR=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$FILE" | cut -d. -f1)
           W=$(ffprobe -v error -select_streams v:0 -show_entries stream=width -of csv=p=0 "$FILE")
           H=$(ffprobe -v error -select_streams v:0 -show_entries stream=height -of csv=p=0 "$FILE")
           echo "video meta: ${W}x${H} ${DUR}s"
+          THUMB_ARG=""
+          if [ -s "$THUMB" ]; then THUMB_ARG="-F thumbnail=@${THUMB}"; fi
           RESP=$(curl -sf --max-time 1800 -X POST "http://127.0.0.1:8081/bot${TG_BOT_TOKEN}/sendVideo" \
-            -F "chat_id=${TG_CHAT}" -F "video=@${FILE}" -F "caption=${CAP}" \
-            -F "duration=${DUR:-0}" -F "width=${W:-1280}" -F "height=${H:-900}" -F "supports_streaming=true")
+            -F "chat_id=${TG_CHAT}" -F "video=@${FILE}" -F "caption=${CAP}" $THUMB_ARG \
+            -F "duration=${DUR}" -F "width=${W:-720}" -F "height=${H:-1280}" -F "supports_streaming=true")
           echo "$RESP" | jq -e '.ok == true' >/dev/null
           echo "TELEGRAM UPLOAD OK size=$(echo "$RESP" | jq -r '.result.video.file_size')"

@@ -13,6 +13,17 @@ const STREAMERS = [
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// 自检：主循环超过 3 分钟没心跳就自杀，让 self-dispatch / cron 重新拉起
+let lastBeat = Date.now();
+const STALL_MS = 180000;
+setInterval(() => {
+  const idle = Date.now() - lastBeat;
+  if (idle > STALL_MS) {
+    console.error('WATCHDOG STALLED for ' + Math.round(idle / 1000) + 's, exiting so it can restart');
+    process.exit(1);
+  }
+}, 30000);
+
 // 带超时的 fetch：避免网络抖动把整个轮询循环卡死
 async function fetchT(url, opts) {
   const ctrl = new AbortController();
@@ -108,6 +119,7 @@ async function dispatch(workflow, inputs) {
     }
 
     // 每轮都打心跳（便于排查"是不是卡住了"）
+    lastBeat = Date.now();
     console.log('round', rounds, 'ok=' + roundOk, 'at', new Date().toISOString());
     await sleep(SLEEP);
   }

@@ -37,6 +37,9 @@ jobs:
           echo "picked=$FILE size=$(stat -c%s "$FILE")"
           echo "PICKED=$FILE" >> $GITHUB_ENV
 
+      - name: Install ffmpeg
+        run: sudo apt-get update -qq && sudo apt-get install -y ffmpeg >/dev/null 2>&1
+
       - name: Local bot api upload (up to 2GB)
         if: github.event.inputs.use_local_server == 'local'
         env:

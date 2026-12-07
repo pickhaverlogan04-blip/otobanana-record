@@ -210,8 +210,17 @@ async function stillLive() {
       break;
     }
     if (Date.now() - started > 60000 && !(await stillLive())) {
-      console.log('stream ended');
-      break;
+      // 可能是被别的设备踢下线导致判定失败，先尝试恢复再判定
+      console.log('stillLive=false, try relogin before ending');
+      await ensureInRoom();
+      await page.waitForTimeout(5000);
+      const again = await stillLive();
+      if (again) {
+        console.log('recovered after relogin, keep recording');
+      } else {
+        console.log('stream ended (confirmed after relogin)');
+        break;
+      }
     }
   }
 

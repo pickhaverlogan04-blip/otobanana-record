@@ -1,0 +1,76 @@
+name: test-tg-upload
+
+on:
+  workflow_dispatch:
+    inputs:
+      artifact_name:
+        description: 'artifact name (live-...)'
+        required: true
+      use_local_server:
+        description: 'use local bot api server (2GB) or public api (50MB)'
+        required: false
+        default: 'local'
+
+jobs:
+  upload:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download artifact
+        env:
+          GH_PAT: ${{ secrets.GH_PAT }}
+        run: |
+          set -e
+          REPO="${{ github.repository }}"
+          NAME="${{ github.event.inputs.artifact_name }}"
+          AID=$(curl -s -H "Authorization: Bearer $GH_PAT" \
+            "https://api.github.com/repos/$REPO/actions/artifacts?per_page=50" \
+            | jq -r --arg n "$NAME" '.artifacts[] | select(.name==$n) | .id' | head -1)
+          echo "artifact id=$AID"
+          curl -sL -H "Authorization: Bearer $GH_PAT" \
+            "https://api.github.com/repos/$REPO/actions/artifacts/$AID/zip" -o art.zip
+          ls -lh art.zip
+          unzip -o art.zip -d art >/dev/null
+          find art -name "*.mp4" -o -name "*.m4a" | head -10
+          du -sh art
+
+      - name: Public api upload (50MB only)
+        if: github.event.inputs.use_local_server != 'local'
+        env:
+          TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
+          TG_CHAT: ${{ secrets.TG_CHAT_ID }}
+        run: |
+          FILE=$(find art -name "*.mp4" -o -name "*.m4a" | head -1)
+          SIZE=$(stat -c%s "$FILE")
+          echo "uploading $FILE ($SIZE bytes)"
+          if [ "$SIZE" -gt 50000000 ]; then echo "file too large for public api"; exit 1; fi
+          curl -s --max-time 900 -X POST "https://api.telegram.org/bot${TG_BOT_TOKEN}/sendDocument" \
+            -F "chat_id=${TG_CHAT}" -F "document=@${FILE}" -F "caption=test (public api)" | head -c 800
+
+      - name: Local bot api upload (up to 2GB)
+        if: github.event.inputs.use_local_server == 'local'
+        env:
+          TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
+          TG_CHAT: ${{ secrets.TG_CHAT_ID }}
+        run: |
+          set -e
+          mkdir -p /tmp/tgdata
+          echo "== start local bot api server =="
+          docker run -d --name tgapi -p 8081:8081 \
+            -e TELEGRAM_API_ID=2040 \
+            -e TELEGRAM_API_HASH=b18441a1ff607e10a989891a5462e627 \
+            -v /tmp/tgdata:/var/lib/telegram-bot-api \
+            tdlib/telegram-bot-api:latest \
+            --local --http-port=8081 --dir=/var/lib/telegram-bot-api || true
+          sleep 5
+          docker ps -a
+          docker logs tgapi 2>&1 | tail -30 || true
+          for i in $(seq 1 30); do
+            if curl -s --max-time 2 -o /dev/null "http://127.0.0.1:8081"; then echo "server up"; break; fi
+            sleep 2
+          done
+          FILE=$(find art -name "*.mp4" -o -name "*.m4a" | head -1)
+          SIZE=$(stat -c%s "$FILE")
+          echo "uploading $FILE ($SIZE bytes)"
+          curl -s --max-time 1800 -X POST "http://127.0.0.1:8081/bot${TG_BOT_TOKEN}/sendDocument" \
+            -F "chat_id=${TG_CHAT}" -F "document=@${FILE}" -F "caption=test (local bot api)" | head -c 1000
+          docker logs tgapi 2>&1 | tail -20 || true

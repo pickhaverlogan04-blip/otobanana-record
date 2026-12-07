@@ -138,8 +138,52 @@ async function stillLive() {
       return m ? parseFloat(m[1]) : null;
     } catch (e) { return null; }
   }
+  let reloginCount = 0;
+  async function ensureInRoom() {
+    // 被别的设备挤下线时页面会跳到 /login，重载并重新进房
+    try {
+      const u = page.url();
+      const loggedOut = /\/login|type=login/.test(u);
+      const hasEnter = await page.evaluate(() => {
+        try {
+          return !!(window.__recState && window.__recState.entered);
+        } catch (e) {
+          return false;
+        }
+      });
+      if (loggedOut || !hasEnter) {
+        reloginCount++;
+        console.log('DETECTED logged out or left room, attempt', reloginCount, 'url=' + u);
+        await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 60000 }).catch((e) => console.log('reload err', e.message));
+        await page.waitForTimeout(6000);
+        const r = await page
+          .evaluate(() => {
+            try {
+              const btns = Array.from(document.querySelectorAll('button'));
+              const b = btns.find((x) => /確認して配信に参加する|配信に参加する|参加する|入室/.test(x.innerText || ''));
+              if (b) {
+                b.click();
+                return 'clicked';
+              }
+              return 'no-button';
+            } catch (e) {
+              return 'err:' + e.message;
+            }
+          })
+          .catch(() => 'eval-fail');
+        console.log('relogin result:', r);
+        await page.waitForTimeout(5000);
+      }
+    } catch (e) {
+      console.log('ensureInRoom err', e.message);
+    }
+  }
+
   while (true) {
     await page.waitForTimeout(15000);
+    if (Date.now() - started > 30000 && (Date.now() - started) % 60000 < 16000) {
+      await ensureInRoom();
+    }
     let st = null;
     try {
       st = await page.evaluate(() => window.__recState || null);

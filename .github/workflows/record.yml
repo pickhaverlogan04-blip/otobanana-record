@@ -248,7 +248,12 @@ jobs:
             docker logs tgapi 2>&1 | tail -30 || true
             exit 1
           fi
-          RESP=$(curl -sf --max-time 1800 -X POST "http://127.0.0.1:8081/bot${TG_BOT_TOKEN}/sendDocument" \
-            -F "chat_id=${TG_CHAT}" -F "document=@${FILE}" -F "caption=${CAP}")
+          DUR=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$FILE" | cut -d. -f1)
+          W=$(ffprobe -v error -select_streams v:0 -show_entries stream=width -of csv=p=0 "$FILE")
+          H=$(ffprobe -v error -select_streams v:0 -show_entries stream=height -of csv=p=0 "$FILE")
+          echo "video meta: ${W}x${H} ${DUR}s"
+          RESP=$(curl -sf --max-time 1800 -X POST "http://127.0.0.1:8081/bot${TG_BOT_TOKEN}/sendVideo" \
+            -F "chat_id=${TG_CHAT}" -F "video=@${FILE}" -F "caption=${CAP}" \
+            -F "duration=${DUR:-0}" -F "width=${W:-1280}" -F "height=${H:-900}" -F "supports_streaming=true")
           echo "$RESP" | jq -e '.ok == true' >/dev/null
-          echo "TELEGRAM UPLOAD OK size=$(echo "$RESP" | jq -r '.result.document.file_size')"
+          echo "TELEGRAM UPLOAD OK size=$(echo "$RESP" | jq -r '.result.video.file_size')"

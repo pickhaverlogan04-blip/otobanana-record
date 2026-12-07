@@ -48,9 +48,9 @@ async function stillLive() {
   const ctx = await browser.newContext({
     userAgent:
       'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
-    viewport: { width: 1280, height: 900 },
+    viewport: { width: 720, height: 1280 },
     locale: 'ja-JP',
-    recordVideo: { dir: path.join(OUT, 'video'), size: { width: 1280, height: 900 } },
+    recordVideo: { dir: path.join(OUT, 'video'), size: { width: 720, height: 1280 } },
   });
 
   const normalized = cookies.map((c) => ({

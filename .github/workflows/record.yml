@@ -13,6 +13,10 @@ on:
         description: 'streamer uid (empty = scan all monitored)'
         required: false
         default: ''
+      max_sec:
+        description: 'max record seconds (0 = no limit, for testing)'
+        required: false
+        default: '0'
 
 concurrency:
   group: otobanana-record
@@ -98,6 +102,7 @@ jobs:
           LIVE_ID: ${{ needs.check.outputs.live_id }}
           OTO_COOKIES: ${{ secrets.OTO_COOKIES }}
           STREAMER_UID: ${{ needs.check.outputs.streamer_uid }}
+          MAX_SEC: ${{ github.event.inputs.max_sec }}
           OUT_DIR: out
           TITLE: ${{ needs.check.outputs.title }}
         run: |

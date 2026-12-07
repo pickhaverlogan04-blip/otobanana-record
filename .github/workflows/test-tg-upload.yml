@@ -65,8 +65,10 @@ jobs:
           echo "server ready"
           SIZE=$(stat -c%s "$PICKED")
           echo "uploading $PICKED ($SIZE bytes)"
-          RESP=$(curl -sf --max-time 1800 -X POST "http://127.0.0.1:8081/bot${TG_BOT_TOKEN}/sendDocument" \
-            -F "chat_id=${TG_CHAT}" -F "document=@${PICKED}" -F "caption=test local bot api")
+          if [ "${PICKED##*.}" = "mp4" ]; then METHOD=sendVideo; FIELD=video; else METHOD=sendAudio; FIELD=audio; fi
+          echo "method=$METHOD"
+          RESP=$(curl -sf --max-time 1800 -X POST "http://127.0.0.1:8081/bot${TG_BOT_TOKEN}/${METHOD}" \
+            -F "chat_id=${TG_CHAT}" -F "${FIELD}=@${PICKED}" -F "caption=test ${METHOD}")
           echo "RESP: ${RESP:0:600}"
           echo "$RESP" | jq -e '.ok == true' >/dev/null
-          echo "UPLOAD OK, file_size=$(echo "$RESP" | jq -r '.result.document.file_size')"
+          echo "UPLOAD OK, size=$(echo "$RESP" | jq -r '.result.'"$FIELD"'.file_size')"

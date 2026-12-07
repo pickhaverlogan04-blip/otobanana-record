@@ -215,3 +215,40 @@ jobs:
           path: out
           retention-days: 30
           if-no-files-found: warn
+      - name: Upload to Telegram
+        if: success()
+        env:
+          TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
+          TG_CHAT: ${{ secrets.TG_CHAT_ID }}
+          WHO: ${{ needs.check.outputs.short_id }}
+          TITLE: ${{ needs.check.outputs.title }}
+        run: |
+          set -euo pipefail
+          FILE=$(ls out/recording_with_chat.mp4 2>/dev/null | head -1)
+          if [ -z "$FILE" ]; then echo "no video, skip telegram upload"; exit 0; fi
+          SIZE=$(stat -c%s "$FILE")
+          echo "upload $FILE ($SIZE bytes)"
+          NAME="none"
+          if [ "$WHO" = "a28c1be1" ]; then NAME="のん"; fi
+          if [ "$WHO" = "8a1bb465" ]; then NAME="かも"; fi
+          CAP="录播 ${NAME} | ${TITLE:-直播}"
+          mkdir -p /tmp/tgdata && chmod 777 /tmp/tgdata
+          docker run -d --name tgapi -p 8081:8081 \
+            -v /tmp/tgdata:/var/lib/telegram-bot-api \
+            -e TELEGRAM_API_ID=2040 \
+            -e TELEGRAM_API_HASH=b18441a1ff607e10a989891a5462e627 \
+            aiogram/telegram-bot-api:latest --local
+          READY=0
+          for i in $(seq 1 40); do
+            if curl -s --max-time 3 -o /dev/null "http://127.0.0.1:8081/"; then READY=1; break; fi
+            sleep 2
+          done
+          if [ "$READY" != "1" ]; then
+            echo "::error::local bot api server did not start"
+            docker logs tgapi 2>&1 | tail -30 || true
+            exit 1
+          fi
+          RESP=$(curl -sf --max-time 1800 -X POST "http://127.0.0.1:8081/bot${TG_BOT_TOKEN}/sendDocument" \
+            -F "chat_id=${TG_CHAT}" -F "document=@${FILE}" -F "caption=${CAP}")
+          echo "$RESP" | jq -e '.ok == true' >/dev/null
+          echo "TELEGRAM UPLOAD OK size=$(echo "$RESP" | jq -r '.result.document.file_size')"

@@ -15,6 +15,7 @@ const STREAMERS = [
 let TEMP_STREAMERS = [
   // 雨宮夕陽：只录 2 场。第一场已在手动录制中（2cc5238c），所以这里还剩 1 场
   { uid: 'fe321ca2-8558-4b03-8424-7e01d279e2f3', name: '雨宮夕陽', useAlt: '0', flexible: true, remainStreams: 1 },
+  { uid: 'a03b9c27-e2a5-4032-a0ae-5f4eb82d6959', name: 'しゅの', useAlt: '1', flexible: true, remainStreams: 1, ignoreIds: ['3216bd50-9229-4a39-9c80-25a6104f11f8'] },
 ];
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

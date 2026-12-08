@@ -53,6 +53,94 @@ async function stillLive() {
     recordVideo: { dir: path.join(OUT, 'video'), size: { width: 720, height: 1280 } },
   });
 
+  // access_token 只有 15 分钟，录制前先用 refresh_token 换新的
+  async function refreshTokens() {
+    const rt = cookies.find((c) => c.name === 'refresh_token');
+    const dev = cookies.find((c) => c.name === 'device_id');
+    if (!rt || !rt.value) {
+      console.log('no refresh_token, skip refresh');
+      return;
+    }
+    try {
+      const r = await fetch('https://otobanana.com/api/auth/refresh', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Cookie: `refresh_token=${rt.value}; device_id=${dev ? dev.value : ''}`,
+        },
+        body: JSON.stringify({ refreshToken: rt.value }),
+      });
+      if (!r.ok) {
+        const txt = await r.text().catch(() => '');
+        console.log('refresh failed', r.status, txt.slice(0, 120));
+        return;
+      }
+      const setCookies = typeof r.headers.getSetCookie === 'function' ? r.headers.getSetCookie() : [];
+      let changed = 0;
+      for (const line of setCookies) {
+        const first = line.split(';')[0];
+        const i = first.indexOf('=');
+        if (i < 0) continue;
+        const nm = first.slice(0, i).trim();
+        const val = first.slice(i + 1).trim();
+        const ex = cookies.find((c) => c.name === nm);
+        if (ex) {
+          ex.value = val;
+        } else {
+          cookies.push({ name: nm, value: val, domain: 'otobanana.com', path: '/', httpOnly: true, secure: true });
+        }
+        changed++;
+      }
+      console.log('tokens refreshed:', changed, 'cookies updated');
+      if (changed > 0) {
+        await persistCookies();
+      }
+    } catch (e) {
+      console.log('refresh err', e.message);
+    }
+  }
+
+  // refresh_token 是一次性的，刷新后必须写回 Secret，否则下一场无法续期
+  async function persistCookies() {
+    const pat = process.env.GH_PAT;
+    const repo = process.env.GITHUB_REPOSITORY;
+    if (!pat || !repo) {
+      console.log('no GH_PAT/GITHUB_REPOSITORY, skip secret persist');
+      return;
+    }
+    try {
+      const sodium = require('libsodium-wrappers');
+      await sodium.ready;
+      const pkRes = await fetch(`https://api.github.com/repos/${repo}/actions/secrets/public-key`, {
+        headers: { Authorization: `Bearer ${pat}`, Accept: 'application/vnd.github+json' },
+      });
+      if (!pkRes.ok) {
+        console.log('get public key failed', pkRes.status);
+        return;
+      }
+      const pk = await pkRes.json();
+      const value = JSON.stringify(
+        cookies.map((c) => ({ name: c.name, value: c.value, domain: c.domain, path: c.path || '/' }))
+      );
+      const sealed = sodium.crypto_box_seal(sodium.from_string(value), sodium.from_base64(pk.key, sodium.base64_variants.ORIGINAL));
+      const b64 = sodium.to_base64(sealed, sodium.base64_variants.ORIGINAL);
+      const target = process.env.USING_ALT === '1' ? 'OTO_COOKIES_ALT' : 'OTO_COOKIES';
+      const put = await fetch(`https://api.github.com/repos/${repo}/actions/secrets/${target}`, {
+        method: 'PUT',
+        headers: {
+          Authorization: `Bearer ${pat}`,
+          Accept: 'application/vnd.github+json',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ encrypted_value: b64, key_id: pk.key_id }),
+      });
+      console.log('secret persisted:', target, put.status);
+    } catch (e) {
+      console.log('persist err', e.message);
+    }
+  }
+  await refreshTokens();
+
   const normalized = cookies.map((c) => ({
     name: c.name,
     value: c.value,

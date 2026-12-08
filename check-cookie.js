@@ -3,6 +3,7 @@ const TOKEN = process.env.TG_BOT_TOKEN;
 const CHAT = process.env.TG_CHAT;
 
 function parseCookies(raw) {
+  console.log('raw length =', raw ? raw.length : 0, '| head:', raw ? JSON.stringify(raw.slice(0, 40)) : 'null');
   if (!raw) return null;
   try {
     const arr = JSON.parse(raw);

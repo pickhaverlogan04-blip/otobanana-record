@@ -9,8 +9,6 @@ const MAX_CONSECUTIVE_FAIL = 12; // 连续失败 12 次（约 5 分钟）就退�
 const STREAMERS = [
   { uid: 'a28c1be1-bb11-43fc-935a-c6c85bbb40e7', name: 'のん', useAlt: '0' },
   { uid: '8a1bb465-3212-4041-b051-47df7b553a8f', name: 'かも', useAlt: '1' },
-  { uid: '53928009-faca-498b-8539-fa2ba6da75b9', name: 'ろーたーちゃん', useAlt: '0' },
-  { uid: '7b3efd4b-7a7f-4b7f-9eb6-d95bdaf55c77', name: '小奈', useAlt: '1' },
 ];
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

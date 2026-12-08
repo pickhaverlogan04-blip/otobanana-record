@@ -17,6 +17,10 @@ on:
         description: 'use ALT account (1 = alt, 0 = primary)'
         required: false
         default: '0'
+      skip_upload:
+        description: 'skip Telegram upload (1 = test only, no TG)'
+        required: false
+        default: '0'
       max_sec:
         description: 'max record seconds for quick tests (0 = until stream ends)'
         required: false
@@ -33,6 +37,7 @@ jobs:
       live_id: ${{ steps.detect.outputs.live_id }}
       title: ${{ steps.detect.outputs.title }}
       avatar: ${{ steps.detect.outputs.avatar }}
+      streamer_name: ${{ steps.detect.outputs.streamer_name }}
       streamer_uid: ${{ steps.detect.outputs.streamer_uid }}
       short_id: ${{ steps.detect.outputs.short_id }}
     steps:
@@ -76,17 +81,21 @@ jobs:
           fi
 
           AVATAR=""
+          STREAMER_NAME=""
           if [ -n "$FOUND_UID" ]; then
-            AVATAR=$(curl -s --max-time 30 "https://otobanana.com/api/users/$FOUND_UID/" | jq -r '.avatarUrl // empty')
+            UJSON=$(curl -s --max-time 30 "https://otobanana.com/api/users/$FOUND_UID/")
+            AVATAR=$(echo "$UJSON" | jq -r '.avatarUrl // empty')
+            STREAMER_NAME=$(echo "$UJSON" | jq -r '.name // empty')
           fi
           SHORT=$(echo "$FOUND_UID" | cut -c1-8)
 
           echo "live_id=$ID" >> $GITHUB_OUTPUT
           echo "title=$TITLE" >> $GITHUB_OUTPUT
           echo "avatar=$AVATAR" >> $GITHUB_OUTPUT
+          echo "streamer_name=$STREAMER_NAME" >> $GITHUB_OUTPUT
           echo "streamer_uid=$FOUND_UID" >> $GITHUB_OUTPUT
           echo "short_id=$SHORT" >> $GITHUB_OUTPUT
-          echo "detected live_id=$ID uid=$FOUND_UID title=$TITLE"
+          echo "detected live_id=$ID uid=$FOUND_UID name=[$STREAMER_NAME] title=[$TITLE]"
 
   record:
     needs: check
@@ -266,27 +275,21 @@ jobs:
           retention-days: 30
           if-no-files-found: warn
       - name: Upload to Telegram
-        if: success()
+        if: success() && github.event.inputs.skip_upload != '1'
         env:
           TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
           TG_CHAT: ${{ secrets.TG_CHAT_ID }}
           WHO: ${{ needs.check.outputs.short_id }}
+          SNAME: ${{ needs.check.outputs.streamer_name }}
           TITLE: ${{ needs.check.outputs.title }}
-        run: |
+        run: |-
           set -euo pipefail
           FILE=$(ls out/recording_with_chat.mp4 2>/dev/null | head -1)
           if [ -z "$FILE" ]; then echo "no video, skip telegram upload"; exit 0; fi
           SIZE=$(stat -c%s "$FILE")
           echo "upload $FILE ($SIZE bytes)"
-          NAME="none"
-          case "$WHO" in
-            a28c1be1) NAME="のん" ;;
-            8a1bb465) NAME="かも" ;;
-            53928009) NAME="ろーたーちゃん" ;;
-            7b3efd4b) NAME="小奈" ;;
-            dca43200) NAME="小奈" ;;
-            *) NAME="${WHO:-none}" ;;
-          esac
+          NAME="${SNAME:-$WHO}"
+          echo "streamer name: [$NAME]"
 
           # 时长
           DUR=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$FILE" | cut -d. -f1)
@@ -296,16 +299,27 @@ jobs:
           # 日期（录制当天，北京时间）
           DATE=$(TZ=Asia/Shanghai date +%Y-%m-%d)
 
-          # 标题翻译（日→中），失败就用原文
+          # 标题翻译（日→中），带重试与日志
           RAW_TITLE="${TITLE:-直播}"
-          TITLE_CN=$(curl -s --max-time 15 --get "https://translate.googleapis.com/translate_a/single" \
-            --data-urlencode "client=gtx" \
-            --data-urlencode "sl=auto" \
-            --data-urlencode "tl=zh-CN" \
-            --data-urlencode "dt=t" \
-            --data-urlencode "q=${RAW_TITLE}" 2>/dev/null | jq -r '.[0][0][0] // empty' 2>/dev/null || true)
+          TITLE_CN=""
+          for i in 1 2 3; do
+            RESP=$(curl -s -w "|%{http_code}" --max-time 20 --get "https://translate.googleapis.com/translate_a/single" \
+              --data-urlencode "client=gtx" \
+              --data-urlencode "sl=auto" \
+              --data-urlencode "tl=zh-CN" \
+              --data-urlencode "dt=t" \
+              --data-urlencode "q=$RAW_TITLE" || echo "|000")
+            CODE="${RESP##*|}"
+            BODY="${RESP%|*}"
+            echo "translate attempt $i: http=$CODE"
+            if [ "$CODE" = "200" ]; then
+              TITLE_CN=$(printf '%s' "$BODY" | jq -r '.[0][0][0] // empty' 2>/dev/null || true)
+              if [ -n "$TITLE_CN" ]; then break; fi
+            fi
+            sleep 2
+          done
           if [ -z "$TITLE_CN" ]; then TITLE_CN="$RAW_TITLE"; fi
-          echo "title: $RAW_TITLE -> $TITLE_CN"
+          echo "title: [$RAW_TITLE] -> [$TITLE_CN]"
 
           CAP="#${NAME} | ${TITLE_CN} | ${DATE}"
 

@@ -23,6 +23,7 @@ let TEMP_STREAMERS = [
   { uid: '9ac58961-f225-4ca8-99e2-96149663f0de', name: 'まお', useAlt: '0', flexible: true, remainStreams: 1 },
   { uid: 'a19005bb-918d-4d65-a0ad-efa3da0cfc44', name: 'xxx', useAlt: '1', flexible: true, remainStreams: 1 },
   { uid: '8c781e2f-65f6-4756-a5dc-c5f1d35f8c29', name: 'みりゅぅ', useAlt: '0', flexible: true, remainStreams: 1 },
+  { uid: 'dbe9d5aa-54b5-42b5-9cec-aa52220c9db4', name: '🐈‍⬛', useAlt: '1', flexible: true, remainStreams: 1, ignoreIds: ['607d419e-2454-4828-9f33-7a762aa8a0da'] },
 ];
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

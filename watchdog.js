@@ -7,8 +7,10 @@ const MAX_CONSECUTIVE_FAIL = 12; // 连续失败 12 次（约 5 分钟）就退�
 
 // 监控中的主播
 const STREAMERS = [
-  { uid: 'a28c1be1-bb11-43fc-935a-c6c85bbb40e7', name: 'のん' },
-  { uid: '8a1bb465-3212-4041-b051-47df7b553a8f', name: 'かも' },
+  { uid: 'a28c1be1-bb11-43fc-935a-c6c85bbb40e7', name: 'のん', useAlt: '0' },
+  { uid: '8a1bb465-3212-4041-b051-47df7b553a8f', name: 'かも', useAlt: '1' },
+  { uid: '53928009-faca-498b-8539-fa2ba6da75b9', name: 'ろーたーちゃん', useAlt: '0' },
+  { uid: '7b3efd4b-7a7f-4b7f-9eb6-d95bdaf55c77', name: '小奈', useAlt: '1' },
 ];
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -98,7 +100,7 @@ async function dispatch(workflow, inputs) {
       console.log('LIVE', s.name, live.id, live.title || '');
       if (!seen.has(key)) {
         seen.add(key);
-        const ok = await dispatch('record.yml', { live_id: live.id, streamer_uid: s.uid });
+        const ok = await dispatch('record.yml', { live_id: live.id, streamer_uid: s.uid, use_alt: s.useAlt || '0' });
         if (!ok) {
           // 派发失败就移出 seen，下一轮再试
           seen.delete(key);

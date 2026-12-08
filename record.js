@@ -213,6 +213,8 @@ async function stillLive() {
   } catch (e) {
     console.log('enter err', e.message);
   }
+  const MAX_SEC = Number(process.env.MAX_SEC || 0);
+  if (MAX_SEC > 0) console.log('max duration: ' + MAX_SEC + 's');
   const started = Date.now();
   let lastLog = 0;
   let volChecks = 0;
@@ -292,6 +294,10 @@ async function stillLive() {
     }if (st && Date.now() - lastLog > 60000) {
       console.log('state', JSON.stringify(st));
       lastLog = Date.now();
+    }
+    if (MAX_SEC > 0 && Date.now() - started > MAX_SEC * 1000) {
+      console.log('max duration reached');
+      break;
     }
     if (Date.now() - started > 5.5 * 3600 * 1000) {
       console.log('time guard');

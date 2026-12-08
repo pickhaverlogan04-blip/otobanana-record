@@ -307,8 +307,16 @@ jobs:
           # 标题翻译（日→中），带重试与日志
           RAW_TITLE="${TITLE:-直播}"
           TITLE_CN=""
+          UA="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
           for i in 1 2 3 4 5; do
-            RESP=$(curl -s -w "|%{http_code}" --max-time 20 --get "https://translate.googleapis.com/translate_a/single" \
+            case $((i % 3)) in
+              1) TRHOST="translate.googleapis.com" ;;
+              2) TRHOST="translate.google.com" ;;
+              0) TRHOST="clients5.google.com" ;;
+            esac
+            RESP=$(curl -s -w "|%{http_code}" --max-time 20 --get "https://$TRHOST/translate_a/single" \
+              -H "User-Agent: $UA" \
+              -H "Referer: https://translate.google.com/" \
               --data-urlencode "client=gtx" \
               --data-urlencode "sl=auto" \
               --data-urlencode "tl=zh-CN" \

@@ -304,51 +304,10 @@ jobs:
           # 日期（录制当天，北京时间）
           DATE=$(TZ=Asia/Shanghai date +%Y-%m-%d)
 
-          # 标题翻译（日→中），带重试与日志
+          # 翻译已按用户要求关闭：直接用日文原题
           RAW_TITLE="${TITLE:-直播}"
-          TITLE_CN=""
-          UA="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
-          for i in 1 2 3 4 5; do
-            case $((i % 3)) in
-              1) TRHOST="translate.googleapis.com" ;;
-              2) TRHOST="translate.google.com" ;;
-              0) TRHOST="clients5.google.com" ;;
-            esac
-            RESP=$(curl -s -w "|%{http_code}" --max-time 20 --get "https://$TRHOST/translate_a/single" \
-              -H "User-Agent: $UA" \
-              -H "Referer: https://translate.google.com/" \
-              --data-urlencode "client=gtx" \
-              --data-urlencode "sl=auto" \
-              --data-urlencode "tl=zh-CN" \
-              --data-urlencode "dt=t" \
-              --data-urlencode "q=$RAW_TITLE" || echo "|000")
-            CODE="${RESP##*|}"
-            BODY="${RESP%|*}"
-            echo "translate attempt $i: http=$CODE"
-            if [ "$CODE" = "200" ]; then
-              TITLE_CN=$(printf '%s' "$BODY" | jq -r '.[0][0][0] // empty' 2>/dev/null || true)
-              if [ -n "$TITLE_CN" ]; then break; fi
-            elif [ "$CODE" = "429" ]; then
-              # 被限流：阶梯等待后重试
-              WAIT=$((i * 20))
-              echo "rate limited, wait ${WAIT}s"
-              sleep $WAIT
-            else
-              sleep 3
-            fi
-          done
-          # 备用：MyMemory（Google 全挂时兜底）
-          if [ -z "$TITLE_CN" ]; then
-            MM=$(curl -s --max-time 20 --get "https://api.mymemory.translated.net/get" \
-              --data-urlencode "q=$RAW_TITLE" --data-urlencode "langpair=ja|zh-CN" || true)
-            MMT=$(printf '%s' "$MM" | jq -r '.responseData.translatedText // empty' 2>/dev/null || true)
-            case "$MMT" in
-              *"MYMEMORY WARNING"*|"") echo "mymemory unavailable" ;;
-              *) TITLE_CN="$MMT"; echo "mymemory fallback ok" ;;
-            esac
-          fi
-          if [ -z "$TITLE_CN" ]; then TITLE_CN="$RAW_TITLE"; fi
-          echo "title: [$RAW_TITLE] -> [$TITLE_CN]"
+          TITLE_CN="$RAW_TITLE"
+          echo "title (raw): [$TITLE_CN]"
 
           CAP="#${NAME} | ${TITLE_CN} | ${DATE}"
 

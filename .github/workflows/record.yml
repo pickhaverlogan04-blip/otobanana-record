@@ -19,7 +19,7 @@ on:
         default: '0'
 
 concurrency:
-  group: otobanana-record
+  group: otobanana-record-${{ github.event.inputs.live_id || github.run_id }}
   cancel-in-progress: false
 
 jobs:

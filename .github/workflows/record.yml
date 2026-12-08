@@ -307,7 +307,7 @@ jobs:
           # 标题翻译（日→中），带重试与日志
           RAW_TITLE="${TITLE:-直播}"
           TITLE_CN=""
-          for i in 1 2 3; do
+          for i in 1 2 3 4 5; do
             RESP=$(curl -s -w "|%{http_code}" --max-time 20 --get "https://translate.googleapis.com/translate_a/single" \
               --data-urlencode "client=gtx" \
               --data-urlencode "sl=auto" \
@@ -320,9 +320,25 @@ jobs:
             if [ "$CODE" = "200" ]; then
               TITLE_CN=$(printf '%s' "$BODY" | jq -r '.[0][0][0] // empty' 2>/dev/null || true)
               if [ -n "$TITLE_CN" ]; then break; fi
+            elif [ "$CODE" = "429" ]; then
+              # 被限流：阶梯等待后重试
+              WAIT=$((i * 20))
+              echo "rate limited, wait ${WAIT}s"
+              sleep $WAIT
+            else
+              sleep 3
             fi
-            sleep 2
           done
+          # 备用：MyMemory（Google 全挂时兜底）
+          if [ -z "$TITLE_CN" ]; then
+            MM=$(curl -s --max-time 20 --get "https://api.mymemory.translated.net/get" \
+              --data-urlencode "q=$RAW_TITLE" --data-urlencode "langpair=ja|zh-CN" || true)
+            MMT=$(printf '%s' "$MM" | jq -r '.responseData.translatedText // empty' 2>/dev/null || true)
+            case "$MMT" in
+              *"MYMEMORY WARNING"*|"") echo "mymemory unavailable" ;;
+              *) TITLE_CN="$MMT"; echo "mymemory fallback ok" ;;
+            esac
+          fi
           if [ -z "$TITLE_CN" ]; then TITLE_CN="$RAW_TITLE"; fi
           echo "title: [$RAW_TITLE] -> [$TITLE_CN]"
 

@@ -11,6 +11,7 @@ const STREAMERS = [
   { uid: '8a1bb465-3212-4041-b051-47df7b553a8f', name: 'かも', useAlt: '1' },
   { uid: '53928009-faca-498b-8539-fa2ba6da75b9', name: 'ろーたーちゃん', useAlt: '0', flexible: true },
   { uid: '7b3efd4b-7a7f-4b7f-9eb6-d95bdaf55c77', name: '小奈', useAlt: '1', flexible: true },
+  { uid: '9ac58961-f225-4ca8-99e2-96149663f0de', name: 'まお', useAlt: '0', flexible: true, ignoreIds: ['cd232f3a-83c3-4eb3-a943-bbe449cb61a8'] },
 ];
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -108,6 +109,10 @@ async function dispatch(workflow, inputs) {
     for (const s of STREAMERS) {
       const live = liveMap[s.uid];
       if (!live) continue;
+      if (s.ignoreIds && s.ignoreIds.includes(live.id)) {
+        console.log('skip ignored stream', s.name, live.id);
+        continue;
+      }
       const key = s.uid + '|' + live.id;
       console.log('LIVE', s.name, live.id, live.title || '');
       if (seen.has(key)) continue;

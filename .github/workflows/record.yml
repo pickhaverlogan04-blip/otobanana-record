@@ -188,7 +188,7 @@ jobs:
           if ls out/part_*.webm >/dev/null 2>&1; then
             echo "convert page capture (mediarecorder)"
             cat $(ls out/part_*.webm | sort) > out/all.webm
-            ffmpeg -y -i out/all.webm -vn -c:a aac -b:a 192k "out/recording.m4a" || true
+            ffmpeg -y -i out/all.webm -vn -c:a aac -b:a 256k -ar 48000 "out/recording.m4a" || true
             if [ -s out/recording.m4a ]; then
               MV=$(measure out/recording.m4a)
               echo "page audio mean_volume=$MV"
@@ -200,7 +200,7 @@ jobs:
           # 2) 页面录音无效时再用系统录音
           if [ -z "$AUDIO" ] && [ -s out/audio.pcm ]; then
             echo "convert system capture (parec)"
-            ffmpeg -y -f s16le -ar 48000 -ac 2 -i out/audio.pcm -c:a aac -b:a 192k "out/system.m4a" || true
+            ffmpeg -y -f s16le -ar 48000 -ac 2 -i out/audio.pcm -c:a aac -b:a 256k -ar 48000 "out/system.m4a" || true
             if [ -s out/system.m4a ]; then
               MV=$(measure out/system.m4a)
               echo "system audio mean_volume=$MV"

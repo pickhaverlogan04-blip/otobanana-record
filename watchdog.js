@@ -16,7 +16,7 @@ let TEMP_STREAMERS = [
   // 雨宮夕陽：录 2 场。第一场已在手动录制中（2cc5238c），所以这里还剩 1 场
   { uid: 'fe321ca2-8558-4b03-8424-7e01d279e2f3', name: '雨宮夕陽', useAlt: '0', flexible: true, remainStreams: 1 },
   // しゅの：跳过当时在播的那场，录下一场
-  { uid: 'a03b9c27-e2a5-4032-a0ae-5f4eb82d6959', name: 'しゅの', useAlt: '1', flexible: true, remainStreams: 1, ignoreIds: ['3216bd50-9229-4a39-9c80-25a6104f11f8'] },
+  { uid: 'a03b9c27-e2a5-4032-a0ae-5f4eb82d6959', name: 'しゅの', useAlt: '1', flexible: true, remainStreams: 1, ignoreIds: ['380fcbb9-f7d9-4e34-a2e1-188f39530df0'] },
   // 以下为此前用户点名要录、但还没录成功的，各录 1 场
   { uid: '53928009-faca-498b-8539-fa2ba6da75b9', name: 'ろーたーちゃん', useAlt: '0', flexible: true, remainStreams: 1 },
   { uid: '7b3efd4b-7a7f-4b7f-9eb6-d95bdaf55c77', name: '小奈', useAlt: '1', flexible: true, remainStreams: 1 },

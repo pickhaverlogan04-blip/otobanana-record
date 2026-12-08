@@ -135,8 +135,10 @@ jobs:
           # 按主播分配账号，避免两个录制同时用同一账号互踢
           if ( [ "$STREAMER_UID" = "8a1bb465-3212-4041-b051-47df7b553a8f" ] || [ "${USE_ALT:-0}" = "1" ] ) && [ -n "${OTO_COOKIES_ALT:-}" ]; then
             export OTO_COOKIES="$OTO_COOKIES_ALT"
-            echo "using ALT account for kamokamo"
+            export USING_ALT="1"
+            echo "using ALT account"
           else
+            export USING_ALT="0"
             echo "using default account"
           fi
           node record.js || echo "record.js exited non-zero"

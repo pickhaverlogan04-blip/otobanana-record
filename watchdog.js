@@ -112,11 +112,22 @@ async function dispatch(workflow, inputs) {
       liveMap[s.uid] = res.live || null;
     }
 
-    // 长期主播占用了哪个账号
-    const MAIN_UID = 'a28c1be1-bb11-43fc-935a-c6c85bbb40e7';
-    const ALT_UID = '8a1bb465-3212-4041-b051-47df7b553a8f';
-    const mainBusy = !!liveMap[MAIN_UID];
-    const altBusy = !!liveMap[ALT_UID];
+    // 统计"账号当前被谁占用"：长期主播在播算占用，临时主播已派发的任务也算占用
+    // 目标是任一时刻同一个账号只服务一个直播间，避免互踢
+    const accountOwner = { '0': null, '1': null };
+    for (const s of [...STREAMERS, ...TEMP_STREAMERS]) {
+      const live = liveMap[s.uid];
+      if (!live) continue;
+      const key = s.uid + '|' + live.id;
+      const assigned = s.assignedAlt !== undefined ? String(s.assignedAlt) : null;
+      // 长期主播固定占号；临时主播只有在已派发（seen 命中）时才算占用
+      if (!s.flexible) {
+        if (!accountOwner[String(s.useAlt)]) accountOwner[String(s.useAlt)] = s.name;
+      } else if (assigned !== null && seen.has(key)) {
+        if (!accountOwner[assigned]) accountOwner[assigned] = s.name;
+      }
+    }
+    console.log('account owners now: MAIN=' + (accountOwner['0'] || '-') + ' ALT=' + (accountOwner['1'] || '-'));
 
     for (const s of [...STREAMERS, ...TEMP_STREAMERS]) {
       const live = liveMap[s.uid];
@@ -129,18 +140,28 @@ async function dispatch(workflow, inputs) {
       console.log('LIVE', s.name, live.id, live.title || '');
       if (seen.has(key)) continue;
 
-      // 临时主播：优先用空闲账号，避免和被长期主播占用的账号冲突
-      let useAlt = s.useAlt || '0';
+      // 临时主播：必须挑一个当前没被占用的账号，否则两个直播间共用同一账号会互踢
+      let useAlt = String(s.useAlt || '0');
       if (s.flexible) {
-        if (mainBusy && !altBusy) useAlt = '1';
-        else if (altBusy && !mainBusy) useAlt = '0';
-        console.log('flexible account for', s.name, '->', useAlt === '1' ? 'ALT' : 'MAIN', '(mainBusy=' + mainBusy + ', altBusy=' + altBusy + ')');
+        const mainFree = !accountOwner['0'];
+        const altFree = !accountOwner['1'];
+        if (mainFree && !altFree) useAlt = '0';
+        else if (altFree && !mainFree) useAlt = '1';
+        else if (!mainFree && !altFree) {
+          // 两个号都忙：这一轮先不派发，等有号空出来（避免互踢）
+          console.log('BOTH accounts busy, defer', s.name, 'to next round');
+          continue;
+        }
+        console.log('assign account for', s.name, '->', useAlt === '1' ? 'ALT' : 'MAIN', '(free: MAIN=' + mainFree + ' ALT=' + altFree + ')');
       }
 
       seen.add(key);
+      s.assignedAlt = useAlt;
+      accountOwner[useAlt] = s.name;
       const ok = await dispatch('record.yml', { live_id: live.id, streamer_uid: s.uid, use_alt: useAlt });
       if (!ok) {
         seen.delete(key);
+        s.assignedAlt = undefined;
         console.log('dispatch failed, will retry next round');
       } else if (typeof s.remainStreams === 'number') {
         // 临时主播：成功录一场就减 1，减到 0 从监控里移除

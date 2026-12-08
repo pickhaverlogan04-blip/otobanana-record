@@ -230,6 +230,8 @@ async function stillLive() {
   const started = Date.now();
   let lastLog = 0;
   let volChecks = 0;
+  let lastLiveConfirmedAt = Date.now();
+  const REOPEN_TOLERANCE_MS = 5 * 60 * 1000; // 5 分钟内换 id 视为"重开"，超过视为"新的一场"
   function measureVolume() {
     // 检查"最新的分片"，而不是永远第 1 片——否则中途音频断了根本发现不了
     let part = null;
@@ -331,7 +333,14 @@ async function stillLive() {
       const st2 = await checkLive();
       if (st2.live === true) {
         if (st2.id && st2.id !== LIVE_ID) {
-          console.log('stream RE-OPENED with new id, following:', st2.id, '(was', LIVE_ID + ')');
+          // 区分"主播重开直播间（同一场延续）"和"下一场直播"：按间隔时间判断
+          const gapMs = Date.now() - lastLiveConfirmedAt;
+          const gapSec = Math.round(gapMs / 1000);
+          if (gapMs > REOPEN_TOLERANCE_MS) {
+            console.log('stream id changed but gap=' + gapSec + 's > tolerance, treat as NEW stream -> stop');
+            break;
+          }
+          console.log('stream RE-OPENED within ' + gapSec + 's, following:', st2.id, '(was', LIVE_ID + ')');
           LIVE_ID = st2.id;
           await page.goto('https://otobanana.com/livestreams/' + st2.id, { waitUntil: 'domcontentloaded', timeout: 60000 }).catch((e) => console.log('follow goto err', e.message));
           await page.waitForTimeout(6000);
@@ -345,9 +354,11 @@ async function stillLive() {
               } catch (e) { return 'err'; }
             })
             .catch(() => 'eval-fail');
-          console.log('followed new stream, continue recording');
+          lastLiveConfirmedAt = Date.now();
+          console.log('followed reopened stream, continue recording');
           continue;
         }
+        lastLiveConfirmedAt = Date.now();
         console.log('streamer still live (same id), keep recording');
       } else if (st2.live === null) {
         console.log('status unknown (network), keep recording');
@@ -356,6 +367,7 @@ async function stillLive() {
         await page.waitForTimeout(5000);
         const again = await stillLive();
         if (again) {
+          lastLiveConfirmedAt = Date.now();
           console.log('recovered after relogin, keep recording');
         } else {
           console.log('stream ended (confirmed: streamer offline)');

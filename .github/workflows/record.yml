@@ -330,7 +330,8 @@ jobs:
           # 封面：取视频中间帧
           THUMB=/tmp/thumb.jpg
           MID=$((DUR / 2))
-          ffmpeg -y -hide_banner -loglevel error -ss "$MID" -i "$FILE" -frames:v 1 -vf "scale=320:-2" "$THUMB" 2>/dev/null || true
+          ffmpeg -y -hide_banner -loglevel error -ss "$MID" -i "$FILE" -frames:v 1 -vf "scale=320:320:force_original_aspect_ratio=decrease" -q:v 3 "$THUMB" 2>&1 | head -2 || true
+          if [ -s "$THUMB" ]; then echo "thumb ok: $(stat -c%s "$THUMB") bytes"; else echo "::warning::thumb not created"; fi
 
           mkdir -p /tmp/tgdata && chmod 777 /tmp/tgdata
           docker run -d --name tgapi -p 8081:8081 \

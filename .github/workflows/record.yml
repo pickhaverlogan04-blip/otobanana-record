@@ -149,6 +149,7 @@ jobs:
           LIVE_ID: ${{ needs.check.outputs.live_id }}
           OTO_COOKIES: ${{ secrets.OTO_COOKIES }}
           OTO_COOKIES_ALT: ${{ secrets.OTO_COOKIES_ALT }}
+          GH_PAT: ${{ secrets.GH_PAT }}
           USE_ALT: ${{ github.event.inputs.use_alt }}
           STREAMER_UID: ${{ needs.check.outputs.streamer_uid }}
           MAX_SEC: ${{ github.event.inputs.max_sec }}

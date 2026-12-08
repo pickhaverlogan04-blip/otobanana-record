@@ -52,13 +52,23 @@ jobs:
           TITLE=""
 
           if [ -n "$ID" ]; then
-            # 手动指定 live_id 时：无论是否传 uid，都先从全局在播列表查真实标题和主播
-            GLOBAL=$(curl -s --max-time 30 "https://otobanana.com/api/livestreams")
-            TITLE=$(echo "$GLOBAL" | jq -r --arg id "$ID" '.items[] | select(.id == $id) | .title' | head -1)
+            # 手动指定 live_id 时：优先用主播接口查标题（全局列表可能不含该场次）
             if [ -n "$IN_UID" ]; then
               FOUND_UID="$IN_UID"
-            else
-              FOUND_UID=$(echo "$GLOBAL" | jq -r --arg id "$ID" '.items[] | select(.id == $id) | .streamerId' | head -1)
+              SRESP=$(curl -s --max-time 30 "https://otobanana.com/api/livestreams?streamerId=$FOUND_UID")
+              TITLE=$(echo "$SRESP" | jq -r --arg id "$ID" '[.items[] | select(.id == $id)][0].title // empty' | head -1)
+              if [ -z "$TITLE" ]; then
+                TITLE=$(echo "$SRESP" | jq -r '[.items[] | select(.status == "live")][0].title // empty' | head -1)
+              fi
+            fi
+            if [ -z "$TITLE" ] || [ -z "$FOUND_UID" ]; then
+              GLOBAL=$(curl -s --max-time 30 "https://otobanana.com/api/livestreams")
+              if [ -z "$TITLE" ]; then
+                TITLE=$(echo "$GLOBAL" | jq -r --arg id "$ID" '.items[] | select(.id == $id) | .title' | head -1)
+              fi
+              if [ -z "$FOUND_UID" ]; then
+                FOUND_UID=$(echo "$GLOBAL" | jq -r --arg id "$ID" '.items[] | select(.id == $id) | .streamerId' | head -1)
+              fi
               if [ -z "$FOUND_UID" ]; then
                 echo "warn: cannot resolve streamer for $ID, fallback to default"
                 FOUND_UID="a28c1be1-bb11-43fc-935a-c6c85bbb40e7"

@@ -17,6 +17,10 @@ on:
         description: 'use ALT account (1 = alt, 0 = primary)'
         required: false
         default: '0'
+      max_sec:
+        description: 'max record seconds for quick tests (0 = until stream ends)'
+        required: false
+        default: '0'
 
 concurrency:
   group: otobanana-record-${{ github.event.inputs.live_id || github.run_id }}
@@ -102,12 +106,30 @@ jobs:
           path: ~/.cache/ms-playwright
           key: pw-chromium-Linux-v1
 
+      - name: Cache node_modules
+        uses: actions/cache@v4
+        with:
+          path: node_modules
+          key: node-${{ hashFiles('package.json') }}
+
       - name: Install deps
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y ffmpeg
-          npm install --no-audit --no-fund
-          npx playwright install --with-deps chromium
+          if command -v ffmpeg >/dev/null 2>&1; then
+            echo "ffmpeg already installed"
+          else
+            sudo apt-get update -qq
+            sudo apt-get install -y ffmpeg
+          fi
+          if [ -d node_modules/playwright ] && [ -d node_modules/libsodium-wrappers ]; then
+            echo "node_modules cached"
+          else
+            npm install --no-audit --no-fund
+          fi
+          if [ -d ~/.cache/ms-playwright/chromium-* ] 2>/dev/null || ls -d ~/.cache/ms-playwright/chromium-* >/dev/null 2>&1; then
+            echo "chromium cached"
+          else
+            npx playwright install --with-deps chromium
+          fi
 
       - name: Record
         env:
@@ -116,6 +138,7 @@ jobs:
           OTO_COOKIES_ALT: ${{ secrets.OTO_COOKIES_ALT }}
           USE_ALT: ${{ github.event.inputs.use_alt }}
           STREAMER_UID: ${{ needs.check.outputs.streamer_uid }}
+          MAX_SEC: ${{ github.event.inputs.max_sec }}
           OUT_DIR: out
           TITLE: ${{ needs.check.outputs.title }}
         run: |

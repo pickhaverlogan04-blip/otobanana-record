@@ -12,6 +12,7 @@ const STREAMERS = [
   { uid: '53928009-faca-498b-8539-fa2ba6da75b9', name: 'ろーたーちゃん', useAlt: '0', flexible: true },
   { uid: '7b3efd4b-7a7f-4b7f-9eb6-d95bdaf55c77', name: '小奈', useAlt: '1', flexible: true },
   { uid: '9ac58961-f225-4ca8-99e2-96149663f0de', name: 'まお', useAlt: '0', flexible: true, ignoreIds: ['cd232f3a-83c3-4eb3-a943-bbe449cb61a8'] },
+  { uid: 'a19005bb-918d-4d65-a0ad-efa3da0cfc44', name: 'xxx', useAlt: '1', flexible: true, ignoreIds: ['3cc61134-3770-4e74-a0ec-42e8052fa5f7'] },
 ];
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

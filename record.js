@@ -2,7 +2,7 @@ const { chromium } = require('playwright');
 const fs = require('fs');
 const path = require('path');
 
-const LIVE_ID = process.env.LIVE_ID;
+let LIVE_ID = process.env.LIVE_ID;
 const OUT = process.env.OUT_DIR || 'out';
 const TITLE = process.env.TITLE || '';
 const STREAMER = process.env.STREAMER_UID || 'a28c1be1-bb11-43fc-935a-c6c85bbb40e7';
@@ -20,6 +20,18 @@ try {
   console.log('cookie parse error', e.message);
 }
 console.log('cookies loaded:', cookies.length);
+
+// 只看"主播是否在播"，并返回当前场次 id（主播中途重开直播间时 id 会变）
+async function checkLive() {
+  try {
+    const r = await fetch(API, { headers: { Accept: 'application/json' } });
+    const j = await r.json();
+    const live = (j.items || []).find((x) => x.status === 'live');
+    return { live: !!live, id: live ? live.id : null };
+  } catch (e) {
+    return { live: null, id: null };
+  }
+}
 
 async function stillLive() {
   try {
@@ -315,15 +327,40 @@ async function stillLive() {
     }
     if (Date.now() - started > 60000 && !(await stillLive())) {
       // 可能是被别的设备踢下线导致判定失败，先尝试恢复再判定
-      console.log('stillLive=false, try relogin before ending');
-      await ensureInRoom();
-      await page.waitForTimeout(5000);
-      const again = await stillLive();
-      if (again) {
-        console.log('recovered after relogin, keep recording');
+      console.log('stillLive=false, checking streamer-level status');
+      const st2 = await checkLive();
+      if (st2.live === true) {
+        if (st2.id && st2.id !== LIVE_ID) {
+          console.log('stream RE-OPENED with new id, following:', st2.id, '(was', LIVE_ID + ')');
+          LIVE_ID = st2.id;
+          await page.goto('https://otobanana.com/livestreams/' + st2.id, { waitUntil: 'domcontentloaded', timeout: 60000 }).catch((e) => console.log('follow goto err', e.message));
+          await page.waitForTimeout(6000);
+          await page
+            .evaluate(() => {
+              try {
+                const btns = Array.from(document.querySelectorAll('button'));
+                const b = btns.find((x) => /確認して配信に参加する|配信に参加する|参加する|入室/.test(x.innerText || ''));
+                if (b) { b.click(); return 'clicked'; }
+                return 'no-button';
+              } catch (e) { return 'err'; }
+            })
+            .catch(() => 'eval-fail');
+          console.log('followed new stream, continue recording');
+          continue;
+        }
+        console.log('streamer still live (same id), keep recording');
+      } else if (st2.live === null) {
+        console.log('status unknown (network), keep recording');
       } else {
-        console.log('stream ended (confirmed after relogin)');
-        break;
+        await ensureInRoom();
+        await page.waitForTimeout(5000);
+        const again = await stillLive();
+        if (again) {
+          console.log('recovered after relogin, keep recording');
+        } else {
+          console.log('stream ended (confirmed: streamer offline)');
+          break;
+        }
       }
     }
   }

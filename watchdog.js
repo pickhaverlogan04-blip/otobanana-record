@@ -9,14 +9,14 @@ const MAX_CONSECUTIVE_FAIL = 12; // 连续失败 12 次（约 5 分钟）就退�
 const STREAMERS = [
   { uid: 'a28c1be1-bb11-43fc-935a-c6c85bbb40e7', name: 'のん', useAlt: '0' },
   { uid: '8a1bb465-3212-4041-b051-47df7b553a8f', name: 'かも', useAlt: '1' },
+  // しゅの：长期录制（用户 2026-12-09 指定）。没有专属账号，用灵活分配
+  { uid: 'a03b9c27-e2a5-4032-a0ae-5f4eb82d6959', name: 'しゅの', useAlt: '1', flexible: true },
 ];
 
 // 临时录制的主播：录满 remainStreams 场就自动从列表移除（用户说录几场就录几场）
 let TEMP_STREAMERS = [
   // 雨宮夕陽：录 2 场。第一场已在手动录制中（2cc5238c），所以这里还剩 1 场
   { uid: 'fe321ca2-8558-4b03-8424-7e01d279e2f3', name: '雨宮夕陽', useAlt: '0', flexible: true, remainStreams: 1 },
-  // しゅの：跳过当时在播的那场，录下一场
-  { uid: 'a03b9c27-e2a5-4032-a0ae-5f4eb82d6959', name: 'しゅの', useAlt: '1', flexible: true, remainStreams: 1, ignoreIds: ['380fcbb9-f7d9-4e34-a2e1-188f39530df0'] },
   // 以下为此前用户点名要录、但还没录成功的，各录 1 场
   { uid: '53928009-faca-498b-8539-fa2ba6da75b9', name: 'ろーたーちゃん', useAlt: '0', flexible: true, remainStreams: 1 },
   { uid: '7b3efd4b-7a7f-4b7f-9eb6-d95bdaf55c77', name: '小奈', useAlt: '1', flexible: true, remainStreams: 1 },

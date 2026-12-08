@@ -9,41 +9,14 @@ jobs:
   check:
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
       - name: Check both accounts
         env:
           C1: ${{ secrets.OTO_COOKIES }}
           C2: ${{ secrets.OTO_COOKIES_ALT }}
           TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
           TG_CHAT: ${{ secrets.TG_CHAT_ID }}
-        run: |
-          FAILED=""
-          do_check() {
-            label="$1"
-            json="$2"
-            if [ -z "$json" ]; then echo "$label: secret 为空"; FAILED="$FAILED $label(空)"; return 0; fi
-            token=$(printf '%s' "$json" | jq -r '[.[]|select(.name=="access_token")][0].value // empty' 2>/dev/null)
-            refresh=$(printf '%s' "$json" | jq -r '[.[]|select(.name=="refresh_token")][0].value // empty' 2>/dev/null)
-            dev=$(printf '%s' "$json" | jq -r '[.[]|select(.name=="device_id")][0].value // empty' 2>/dev/null)
-            if [ -z "$token" ]; then echo "$label: 解析不出 access_token"; FAILED="$FAILED $label(解析失败)"; return 0; fi
-            code=$(curl -s -o /dev/null -w '%{http_code}' -m 20 \
-              "https://otobanana.com/api/zeroto/otobanana/timeline/unread" \
-              -H "Cookie: access_token=$token; refresh_token=$refresh; device_id=$dev")
-            echo "$label: HTTP $code"
-            if [ "$code" != "200" ]; then FAILED="$FAILED $label(HTTP $code)"; fi
-            return 0
-          }
-
-          do_check "主账号(2294594175)" "$C1"
-          do_check "备用账号(1448305655)" "$C2"
-
-          echo "FAILED=[$FAILED]"
-          if [ -n "$FAILED" ]; then
-            MSG="⚠️ OTOBANANA 账号登录态失效:$FAILED
-          需要重新登录并更新 GitHub Secret（OTO_COOKIES / OTO_COOKIES_ALT）。
-          注意：登录必须用可见浏览器手动完成，无头会被 reCAPTCHA 判定为自动化。"
-            curl -s -m 20 -X POST "https://api.telegram.org/bot${TG_BOT_TOKEN}/sendMessage" \
-              -d "chat_id=${TG_CHAT}" --data-urlencode "text=${MSG}" >/dev/null 2>&1 || true
-            echo "::error::账号失效:$FAILED"
-            exit 1
-          fi
-          echo "两个账号都正常"
+        run: node check-cookie.js

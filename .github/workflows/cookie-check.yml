@@ -1,0 +1,47 @@
+name: otobanana-cookie-check
+
+on:
+  schedule:
+    - cron: '0 */2 * * *'
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check both accounts
+        env:
+          C1: ${{ secrets.OTO_COOKIES }}
+          C2: ${{ secrets.OTO_COOKIES_ALT }}
+          TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
+          TG_CHAT: ${{ secrets.TG_CHAT_ID }}
+        run: |
+          set -uo pipefail
+          FAILED=""
+          check_one() {
+            local label="$1" json="$2"
+            if [ -z "$json" ]; then echo "$label: empty secret"; FAILED="$FAILED $label(空)"; return; fi
+            local cookie
+            cookie=$(echo "$json" | jq -r '[.[] | "\(.name)=\(.value)"] | join("; ")' 2>/dev/null)
+            if [ -z "$cookie" ] || [ "$cookie" = "null" ]; then echo "$label: parse failed"; FAILED="$FAILED $label(解析失败)"; return; fi
+            local code body
+            body=$(curl -s -m 20 -w "\n%{http_code}" "https://otobanana.com/api/zeroto/otobanana/timeline/unread" -H "Cookie: $cookie")
+            code=$(echo "$body" | tail -1)
+            echo "$label: http=$code"
+            if [ "$code" != "200" ]; then
+              FAILED="$FAILED $label(http $code)"
+            fi
+          }
+          check_one "主账号(2294594175)" "$C1"
+          check_one "备用账号(1448305655)" "$C2"
+
+          if [ -n "$FAILED" ]; then
+            echo "::error::cookie 失效:$FAILED"
+            MSG="⚠️ OTOBANANA 账号登录态失效：$FAILED
+            需要重新登录并更新 GitHub Secret（OTO_COOKIES / OTO_COOKIES_ALT）。
+            注意：登录必须用可见浏览器手动完成，无头会被 reCAPTCHA 判定为自动化。"
+            curl -s -m 20 -X POST "https://api.telegram.org/bot${TG_BOT_TOKEN}/sendMessage" \
+              -d "chat_id=${TG_CHAT}" --data-urlencode "text=${MSG}" >/dev/null || true
+            exit 1
+          fi
+          echo "两个账号都正常"

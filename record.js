@@ -240,7 +240,9 @@ async function stillLive() {
         .readdirSync(OUT)
         .filter((f) => /^part_\d+\.webm$/.test(f))
         .sort();
-      if (parts.length) part = path.join(OUT, parts[parts.length - 1]);
+      // 取倒数第二个：最后一个可能正在写入，ffmpeg 读不完整会返回 null
+      if (parts.length >= 2) part = path.join(OUT, parts[parts.length - 2]);
+      else if (parts.length === 1) part = path.join(OUT, parts[0]);
     } catch (e) {}
     if (!part || !fs.existsSync(part)) part = path.join(OUT, 'part_0001.webm');
     if (!fs.existsSync(part)) return null;

@@ -5,16 +5,16 @@ const MAX_RUN_MS = 5.6 * 3600 * 1000;
 const FETCH_TIMEOUT = 15000;
 const MAX_CONSECUTIVE_FAIL = 12; // 连续失败 12 次（约 5 分钟）就退出，交给 cron 兜底重启
 
-// 监控中的主播
+// 长期监控的主播（用户明确：长期只有这两个，每场都录）
 const STREAMERS = [
   { uid: 'a28c1be1-bb11-43fc-935a-c6c85bbb40e7', name: 'のん', useAlt: '0' },
   { uid: '8a1bb465-3212-4041-b051-47df7b553a8f', name: 'かも', useAlt: '1' },
-  { uid: '53928009-faca-498b-8539-fa2ba6da75b9', name: 'ろーたーちゃん', useAlt: '0', flexible: true },
-  { uid: '7b3efd4b-7a7f-4b7f-9eb6-d95bdaf55c77', name: '小奈', useAlt: '1', flexible: true },
-  { uid: '9ac58961-f225-4ca8-99e2-96149663f0de', name: 'まお', useAlt: '0', flexible: true, ignoreIds: ['cd232f3a-83c3-4eb3-a943-bbe449cb61a8'] },
-  { uid: 'a19005bb-918d-4d65-a0ad-efa3da0cfc44', name: 'xxx', useAlt: '1', flexible: true, ignoreIds: ['3cc61134-3770-4e74-a0ec-42e8052fa5f7'] },
-  { uid: '8c781e2f-65f6-4756-a5dc-c5f1d35f8c29', name: 'みりゅぅ', useAlt: '0', flexible: true, ignoreIds: ['7f4ee76e-0585-449f-babd-3c83aa603546'] },
-  { uid: 'fe321ca2-8558-4b03-8424-7e01d279e2f3', name: '雨宮夕陽', useAlt: '0', flexible: true, ignoreIds: ['2cc5238c-1482-453a-8510-48d8c8246c6b'] },
+];
+
+// 临时录制的主播：录满 remainStreams 场就自动从列表移除（用户说录几场就录几场）
+let TEMP_STREAMERS = [
+  // 雨宮夕陽：只录 2 场。第一场已在手动录制中（2cc5238c），所以这里还剩 1 场
+  { uid: 'fe321ca2-8558-4b03-8424-7e01d279e2f3', name: '雨宮夕陽', useAlt: '0', flexible: true, remainStreams: 1 },
 ];
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -96,7 +96,7 @@ async function dispatch(workflow, inputs) {
 
     // 先查一遍所有主播的当前状态，用于"看情况分配账号"
     const liveMap = {};
-    for (const s of STREAMERS) {
+    for (const s of [...STREAMERS, ...TEMP_STREAMERS]) {
       const res = await getLive(s.uid);
       if (res.err) continue;
       roundOk = true;
@@ -109,7 +109,7 @@ async function dispatch(workflow, inputs) {
     const mainBusy = !!liveMap[MAIN_UID];
     const altBusy = !!liveMap[ALT_UID];
 
-    for (const s of STREAMERS) {
+    for (const s of [...STREAMERS, ...TEMP_STREAMERS]) {
       const live = liveMap[s.uid];
       if (!live) continue;
       if (s.ignoreIds && s.ignoreIds.includes(live.id)) {
@@ -133,6 +133,14 @@ async function dispatch(workflow, inputs) {
       if (!ok) {
         seen.delete(key);
         console.log('dispatch failed, will retry next round');
+      } else if (typeof s.remainStreams === 'number') {
+        // 临时主播：成功录一场就减 1，减到 0 从监控里移除
+        s.remainStreams--;
+        console.log('temp streamer', s.name, 'remaining streams:', s.remainStreams);
+        if (s.remainStreams <= 0) {
+          TEMP_STREAMERS = TEMP_STREAMERS.filter((x) => x.uid !== s.uid);
+          console.log('temp streamer removed from watch list:', s.name);
+        }
       }
     }
 

@@ -219,7 +219,16 @@ async function stillLive() {
   let lastLog = 0;
   let volChecks = 0;
   function measureVolume() {
-    const part = path.join(OUT, 'part_0001.webm');
+    // 检查"最新的分片"，而不是永远第 1 片——否则中途音频断了根本发现不了
+    let part = null;
+    try {
+      const parts = fs
+        .readdirSync(OUT)
+        .filter((f) => /^part_\d+\.webm$/.test(f))
+        .sort();
+      if (parts.length) part = path.join(OUT, parts[parts.length - 1]);
+    } catch (e) {}
+    if (!part || !fs.existsSync(part)) part = path.join(OUT, 'part_0001.webm');
     if (!fs.existsSync(part)) return null;
     try {
       const r = require('child_process').spawnSync('ffmpeg', ['-hide_banner', '-i', part, '-af', 'volumedetect', '-f', 'null', '-'], { encoding: 'utf8' });
@@ -280,7 +289,8 @@ async function stillLive() {
     } catch (e) {
       console.log('eval err', e.message);
     }
-    if (volChecks < 3 && Date.now() - started > (volChecks + 1) * 90000) {
+    // 全程持续自检（原来只查 3 次，超过 4.5 分钟后音频断了就再也发现不了）
+    if (Date.now() - started > (volChecks + 1) * 90000) {
       volChecks++;
       const mv = measureVolume();
       console.log(`VOLUME_CHECK #${volChecks} mean_volume=${mv} dB (silent if ~-91)`);

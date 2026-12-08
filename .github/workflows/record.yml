@@ -13,6 +13,10 @@ on:
         description: 'streamer uid (empty = scan all monitored)'
         required: false
         default: ''
+      use_alt:
+        description: 'use ALT account (1 = alt, 0 = primary)'
+        required: false
+        default: '0'
 
 concurrency:
   group: otobanana-record

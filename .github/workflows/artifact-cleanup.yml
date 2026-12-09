@@ -15,7 +15,7 @@ jobs:
       - name: Delete old artifacts
         env:
           GH_PAT: ${{ secrets.GH_PAT }}
-          KEEP: 6
+          KEEP: 10
         run: |
           set -uo pipefail
           REPO="$GITHUB_REPOSITORY"

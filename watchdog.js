@@ -451,6 +451,8 @@ async function dispatch(workflow, inputs) {
   let rounds = 0;
   let consecutiveFail = 0;
   console.log('watchdog start', new Date().toISOString(), 'monitoring', STREAMERS.length);
+  // 启动时把置顶清单刷出来（已有则就地编辑）
+  try { await renderList(); } catch (e) { console.log('initial renderList err', e.message); }
 
   while (Date.now() - start < MAX_RUN_MS) {
     rounds++;

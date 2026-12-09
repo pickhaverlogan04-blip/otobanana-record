@@ -302,22 +302,27 @@ async function checkBotCommands() {
         if (action0 === 'manage') {
           try {
             const mp = buildManagePayload();
-            console.log('[bot] manage payload built, rows=' + mp.reply_markup.inline_keyboard.length);
-            const r = await fetch(`https://api.telegram.org/bot${TG}/editMessageText`, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ chat_id: replyChat || TG_CHAT_ID, message_id: cqMessageId, text: mp.text, parse_mode: 'HTML', reply_markup: mp.reply_markup }),
-            });
-            const j = await r.json();
-            console.log('[bot] edit manage ok=' + j.ok + ' ' + (j.description || ''));
-            if (!j.ok) {
+            const targetChat = replyChat || TG_CHAT_ID;
+            console.log('[bot] manage: chat=' + targetChat + ' msgId=' + cqMessageId + ' rows=' + mp.reply_markup.inline_keyboard.length);
+            let done = false;
+            if (cqMessageId) {
+              const r = await fetch(`https://api.telegram.org/bot${TG}/editMessageText`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ chat_id: targetChat, message_id: cqMessageId, text: mp.text, parse_mode: 'HTML', reply_markup: mp.reply_markup }),
+              });
+              const j = await r.json();
+              console.log('[bot] edit ok=' + j.ok + ' ' + (j.description || ''));
+              done = !!j.ok;
+            }
+            if (!done) {
               const r2 = await fetch(`https://api.telegram.org/bot${TG}/sendMessage`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ chat_id: replyChat || TG_CHAT_ID, text: mp.text, parse_mode: 'HTML', reply_markup: mp.reply_markup }),
+                body: JSON.stringify({ chat_id: targetChat, text: mp.text, parse_mode: 'HTML', reply_markup: mp.reply_markup }),
               });
               const j2 = await r2.json();
-              console.log('[bot] manage fallback send ok=' + j2.ok + ' ' + (j2.description || ''));
+              console.log('[bot] send ok=' + j2.ok + ' ' + (j2.description || ''));
             }
           } catch (e) {
             console.log('[bot] manage err:', e.message);

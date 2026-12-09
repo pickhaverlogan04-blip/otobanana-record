@@ -77,6 +77,123 @@ async function getLive(uid) {
   }
 }
 
+// 在常驻循环里直接轮询 Telegram 命令（比 cron 快得多：25 秒一次）
+const TG = process.env.TG_BOT_TOKEN;
+const TG_CHAT_ID = String(process.env.TG_CHAT || '');
+let lastUpdateId = 0;
+
+function parseUidFrom(text) {
+  const m = String(text || '').match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i);
+  return m ? m[0] : null;
+}
+
+async function tgReply(text) {
+  if (!TG || !TG_CHAT_ID) return;
+  try {
+    await fetch(`https://api.telegram.org/bot${TG}/sendMessage`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ chat_id: TG_CHAT_ID, text, parse_mode: 'HTML', disable_web_page_preview: true }),
+    });
+  } catch (e) {
+    console.log('tgReply err', e.message);
+  }
+}
+
+async function fetchStreamerName(uid) {
+  try {
+    const r = await fetch(`https://otobanana.com/api/livestreams?streamerId=${uid}`, { headers: { Accept: 'application/json' } });
+    const j = await r.json();
+    const live = (j.items || []).find((x) => x.status === 'live');
+    if (live && live.streamerName) return live.streamerName;
+  } catch (e) {}
+  try {
+    const r2 = await fetch(`https://otobanana.com/api/users/${uid}/`, { headers: { Accept: 'application/json' } });
+    const u = await r2.json();
+    return u.name || uid.slice(0, 8);
+  } catch (e) {
+    return uid.slice(0, 8);
+  }
+}
+
+async function checkBotCommands() {
+  if (!TG) return;
+  try {
+    const url = `https://api.telegram.org/bot${TG}/getUpdates?timeout=0&allowed_updates=%5B%22message%22%5D` + (lastUpdateId ? `&offset=${lastUpdateId + 1}` : '');
+    const r = await fetch(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT) });
+    const j = await r.json();
+    if (!j.ok) return;
+    for (const u of j.result || []) {
+      lastUpdateId = Math.max(lastUpdateId, u.update_id);
+      const msg = u.message || {};
+      if (TG_CHAT_ID && String(msg.chat && msg.chat.id) !== TG_CHAT_ID) continue;
+      const text = (msg.text || '').trim();
+      if (!text) continue;
+      // 简单命令
+      if (/^\/list/i.test(text)) {
+        const lines = ['<b>长期</b>: ' + (STREAMERS.map((s) => s.name).join('、') || '空'), '<b>临时</b>: ' + (TEMP_STREAMERS.map((s) => `${s.name}(${s.remainStreams})`).join('、') || '空')];
+        await tgReply(lines.join('\n'));
+        continue;
+      }
+      if (/^\/del/i.test(text)) {
+        const arg = text.replace(/^\/del\s*/i, '').trim().toLowerCase();
+        if (!arg) { await tgReply('要删谁？发 /del 名字'); continue; }
+        const bid = parseUidFrom(arg);
+        const b = STREAMERS.length + TEMP_STREAMERS.length;
+        for (let i = STREAMERS.length - 1; i >= 0; i--) {
+          if (bid ? STREAMERS[i].uid === bid : String(STREAMERS[i].name).toLowerCase() === arg) STREAMERS.splice(i, 1);
+        }
+        for (let i = TEMP_STREAMERS.length - 1; i >= 0; i--) {
+          if (bid ? TEMP_STREAMERS[i].uid === bid : String(TEMP_STREAMERS[i].name).toLowerCase() === arg) TEMP_STREAMERS.splice(i, 1);
+        }
+        if (STREAMERS.length + TEMP_STREAMERS.length === b) { await tgReply('没找到 ' + arg); continue; }
+        await saveConfig();
+        await tgReply('🗑 已删除 ' + arg);
+        continue;
+      }
+      // 自然语言：带链接或 uid 就加任务
+      const uid = parseUidFrom(text);
+      if (!uid) continue;
+      const isLong = /长期|一直|每次都|以后都|永久/.test(text);
+      const skipCurrent = /本场不录|这场不录|当前不录|下一场|下场|下次开播/.test(text);
+      const mNum = text.match(/(\d+)\s*场/);
+      const n = mNum ? Math.max(1, parseInt(mNum[1], 10)) : 1;
+      const name = await fetchStreamerName(uid);
+      let skipIds = [];
+      if (skipCurrent) {
+        try {
+          const lr = await fetch(`https://otobanana.com/api/livestreams?streamerId=${uid}`, { headers: { Accept: 'application/json' } });
+          const lj = await lr.json();
+          const live = (lj.items || []).find((x) => x.status === 'live');
+          if (live) skipIds = [live.id];
+        } catch (e) {}
+      }
+      if (isLong) {
+        if (STREAMERS.some((s) => s.uid === uid)) { await tgReply('已经在长期列表：' + name); continue; }
+        const e = { uid, name, useAlt: '0', flexible: true };
+        if (skipIds.length) e.ignoreIds = skipIds;
+        STREAMERS.push(e);
+        await saveConfig();
+        await tgReply(`✅ 长期录制：${name}${skipIds.length ? '（跳过当前场）' : ''}`);
+      } else {
+        const ex = TEMP_STREAMERS.find((s) => s.uid === uid);
+        if (ex) {
+          ex.remainStreams += n;
+          await saveConfig();
+          await tgReply(`✅ ${name} 场次 +${n}，共 ${ex.remainStreams} 场`);
+        } else {
+          const e = { uid, name, useAlt: '1', flexible: true, remainStreams: n };
+          if (skipIds.length) e.ignoreIds = skipIds;
+          TEMP_STREAMERS.push(e);
+          await saveConfig();
+          await tgReply(`✅ 临时录制：${name} 录 ${n} 场${skipIds.length ? '（跳过当前场）' : ''}`);
+        }
+      }
+    }
+  } catch (e) {
+    if (e.name !== 'TimeoutError') console.log('bot poll err', e.message);
+  }
+}
 async function dispatch(workflow, inputs) {
   const url = `https://api.github.com/repos/${REPO}/actions/workflows/${workflow}/dispatches`;
   try {
@@ -107,6 +224,9 @@ async function dispatch(workflow, inputs) {
   while (Date.now() - start < MAX_RUN_MS) {
     rounds++;
     let roundOk = false;
+
+    // 每轮顺便看有没有人在群里发命令（延迟 <= 25 秒，远快于 cron）
+    await checkBotCommands();
 
     // 先查一遍所有主播的当前状态，用于"看情况分配账号"
     const liveMap = {};

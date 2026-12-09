@@ -152,6 +152,8 @@ let currentLive = {}; // 每轮更新的「谁在播」快照
 function buildListPayload() {
   const now0 = new Date();
   const hhmm = String(now0.getHours()).padStart(2, '0') + ':' + String(now0.getMinutes()).padStart(2, '0');
+  const nextT = new Date(Date.now() + 25000);
+  const nextHHMM = String(nextT.getHours()).padStart(2, '0') + ':' + String(nextT.getMinutes()).padStart(2, '0') + ':' + String(nextT.getSeconds()).padStart(2, '0');
   const lines = ['<b>📋 录制清单</b>  <i>' + hhmm + '</i>', ''];
   let idx = 0;
   // 正在录制（按已录时长降序）
@@ -190,7 +192,7 @@ function buildListPayload() {
     lines.push(`  ${idx}. ${s.name} · 剩${s.remainStreams}场`);
   }
   lines.push('');
-  lines.push('<i>点「管理」可删除任务 · 自动刷新中</i>');
+  lines.push('<i>下次刷新 ' + nextHHMM + ' · 点「管理」可删任务</i>');
   const rows = [[{ text: '⚙️ 管理', callback_data: 'manage' }, { text: '🔄 刷新', callback_data: 'refresh' }]];
   return { text: lines.join('\n'), reply_markup: { inline_keyboard: rows } };
 }

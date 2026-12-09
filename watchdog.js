@@ -160,33 +160,27 @@ let listMessageId = (CFG && CFG._listMessageId) || 0;
 let currentLive = {}; // 每轮更新的「谁在播」快照
 
 function buildListPayload() {
-  const now0 = new Date();
-  const hhmm = String(now0.getHours()).padStart(2, '0') + ':' + String(now0.getMinutes()).padStart(2, '0');
-  const nextT = new Date(Date.now() + 25000);
-  const nextHHMM = String(nextT.getHours()).padStart(2, '0') + ':' + String(nextT.getMinutes()).padStart(2, '0') + ':' + String(nextT.getSeconds()).padStart(2, '0');
-  const lines = ['<b>📋 录制清单</b>  <i>' + hhmm + '</i>', ''];
+  const lines = ['<b>📋 录制清单</b>', ''];
   let idx = 0;
-  // 正在录制（按已录时长降序）
+  // 正在录制
   const liveNow = [];
   for (const s of [...STREAMERS, ...TEMP_STREAMERS]) {
     const lv = currentLive[s.uid];
     if (!lv) continue;
-    const mins = lv.startedAt ? Math.max(0, Math.round((Date.now() - new Date(lv.startedAt).getTime()) / 60000)) : 0;
-    liveNow.push({ s, lv, mins });
+    liveNow.push({ s, lv });
   }
-  liveNow.sort((a, b) => b.mins - a.mins);
   if (liveNow.length) {
     lines.push(`<b>🔴 正在录制 ${liveNow.length}</b>`);
     for (const it of liveNow) {
       idx++;
-      const t = String(it.lv.title || '').slice(0, 24);
-      lines.push(`  ${idx}. ${it.s.name} · ${it.mins}分 · ${t}`);
+      const t = String(it.lv.title || '').slice(0, 20);
+      lines.push(`  ${idx}. ${it.s.name}${t ? ' · ' + t : ''}`);
     }
     lines.push('');
   }
   // 长期（按名字排序）
   const longs = [...STREAMERS].sort((a, b) => String(a.name).localeCompare(String(b.name), 'ja'));
-  lines.push(`<b>♾️ 长期录制 ${longs.length}</b>`);
+  lines.push(`<b>♾️ 长期 ${longs.length}</b>`);
   if (!longs.length) lines.push('  —');
   for (const s of longs) {
     idx++;
@@ -195,14 +189,12 @@ function buildListPayload() {
   lines.push('');
   // 临时（剩余场次多的在前）
   const temps = [...TEMP_STREAMERS].sort((a, b) => (b.remainStreams || 0) - (a.remainStreams || 0));
-  lines.push(`<b>⏱ 临时录制 ${temps.length}</b>`);
+  lines.push(`<b>⏱ 临时 ${temps.length}</b>`);
   if (!temps.length) lines.push('  —');
   for (const s of temps) {
     idx++;
     lines.push(`  ${idx}. ${s.name} · 剩${s.remainStreams}场`);
   }
-  lines.push('');
-  lines.push('<i>下次刷新 ' + nextHHMM + ' · 点「管理」可删任务</i>');
   const rows = [[{ text: '⚙️ 管理', callback_data: 'manage' }, { text: '🔄 刷新', callback_data: 'refresh' }]];
   return { text: lines.join('\n'), reply_markup: { inline_keyboard: rows } };
 }

@@ -105,6 +105,13 @@
       "flexible": true,
       "remainStreams": 2,
       "assignedAlt": "2"
+    },
+    {
+      "uid": "f83b0d9d-d4f0-49c0-b71d-dbca908c18d3",
+      "name": "(♡)",
+      "useAlt": "1",
+      "flexible": true,
+      "remainStreams": 2
     }
   ]
 }

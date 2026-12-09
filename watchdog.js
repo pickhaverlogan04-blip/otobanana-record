@@ -434,11 +434,13 @@ async function fetchStreamerName(uid) {
   }
 }
 
-async function checkBotCommands() {
+async function checkBotCommands(longPoll) {
   if (!TG) return;
   try {
-    const url = `https://api.telegram.org/bot${TG}/getUpdates?timeout=0&allowed_updates=%5B%22message%22%2C%22callback_query%22%5D` + (lastUpdateId ? `&offset=${lastUpdateId + 1}` : '');
-    const r = await fetchWithTimeout(url, {}, FETCH_TIMEOUT);
+    const url = longPoll
+      ? `https://api.telegram.org/bot${TG}/getUpdates?timeout=25&limit=20&allowed_updates=%5B%22message%22%2C%22callback_query%22%5D` + (lastUpdateId ? `&offset=${lastUpdateId + 1}` : '')
+      : `https://api.telegram.org/bot${TG}/getUpdates?timeout=0&allowed_updates=%5B%22message%22%2C%22callback_query%22%5D` + (lastUpdateId ? `&offset=${lastUpdateId + 1}` : '');
+    const r = await fetchWithTimeout(url, {}, longPoll ? 40000 : FETCH_TIMEOUT);
     const j = await r.json();
     if (!j.ok) return;
     for (const u of j.result || []) {
@@ -851,19 +853,18 @@ async function dispatch(workflow, inputs) {
   let rounds = 0;
   let consecutiveFail = 0;
 
-  // bot 命令独立轮询：3 秒一次，点按钮立刻响应（不再跟 25 秒的开播检测共用节奏）
-  let botPolling = false;
-  setInterval(async () => {
-    if (botPolling) return;
-    botPolling = true;
-    try {
-      await checkBotCommands();
-    } catch (e) {
-      if (e && e.name !== 'TimeoutError') console.log('bot poll outer err', e.message);
-    } finally {
-      botPolling = false;
+  // bot 命令：独立长轮询循环（学 Withny 的做法）
+  // timeout=25 让 Telegram 挂着等，消息一来立刻返回 → 点击秒级响应，且不受主循环阻塞影响
+  (async () => {
+    for (;;) {
+      try {
+        await checkBotCommands(true);
+      } catch (e) {
+        if (!/aborted|timeout/i.test(String(e.message || ''))) console.log('bot long-poll err', e.message);
+        await sleep(1500);
+      }
     }
-  }, 3000);
+  })();
   // 单实例保护：新实例启动时若还有旧实例在跑，等它退出再干活
   // 注意：等待期间也要响应 bot 命令，否则用户点按钮会觉得"没反应"
   const MY_RUN_ID = process.env.GITHUB_RUN_ID || '';

@@ -105,6 +105,13 @@
       "flexible": true,
       "remainStreams": 2,
       "assignedAlt": "2"
+    },
+    {
+      "uid": "90eab6a9-9d41-4da1-9796-d517ed963b91",
+      "name": "ami",
+      "useAlt": "1",
+      "flexible": true,
+      "remainStreams": 1
     }
   ]
 }

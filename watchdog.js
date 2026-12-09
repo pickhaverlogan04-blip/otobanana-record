@@ -206,7 +206,11 @@ async function refreshRecentUploads() {
     const j = await r.json();
     const all = [...STREAMERS, ...TEMP_STREAMERS];
     const out = [];
+    // 只保留今天的（北京时间），历史的不往清单里堆
+    const nowBJ = new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
     for (const a of j.artifacts || []) {
+      const tBJ = new Date(new Date(a.created_at).getTime() + 8 * 3600 * 1000).toISOString().slice(0, 10);
+      if (tBJ !== nowBJ) continue;
       const m = String(a.name || '').match(/^live-([0-9a-f]{8})-/i);
       if (!m) continue;
       const shortUid = m[1].toLowerCase();

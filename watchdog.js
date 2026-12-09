@@ -302,12 +302,14 @@ async function checkBotCommands() {
         if (action0 === 'manage') {
           const mp = buildManagePayload();
           try {
-            await fetch(`https://api.telegram.org/bot${TG}/sendMessage`, {
+            const r = await fetch(`https://api.telegram.org/bot${TG}/editMessageText`, {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ chat_id: replyChat || TG_CHAT_ID, text: mp.text, parse_mode: 'HTML', reply_markup: mp.reply_markup }),
+              body: JSON.stringify({ chat_id: replyChat || TG_CHAT_ID, message_id: cqMessageId, text: mp.text, parse_mode: 'HTML', reply_markup: mp.reply_markup }),
             });
-          } catch (e) {}
+            const j = await r.json();
+            if (!j.ok) console.log('edit manage failed:', j.description);
+          } catch (e) { console.log('edit manage err', e.message); }
           await answerCallback(cq.id, '选编号删除');
           continue;
         }
@@ -327,7 +329,23 @@ async function checkBotCommands() {
           continue;
         }
         if (data === 'refresh') {
-          await renderList(true);
+          // 就地编辑被点的那条消息，不额外生成新消息
+          const lp = buildListPayload();
+          try {
+            const r = await fetch(`https://api.telegram.org/bot${TG}/editMessageText`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ chat_id: replyChat || TG_CHAT_ID, message_id: cqMessageId, text: lp.text, parse_mode: 'HTML', reply_markup: lp.reply_markup, disable_web_page_preview: true }),
+            });
+            const j = await r.json();
+            if (!j.ok && !/not modified/i.test(j.description || '')) {
+              console.log('edit list from button failed:', j.description);
+              await renderList(true);
+            }
+          } catch (e) {
+            console.log('edit list from button err', e.message);
+            await renderList(true);
+          }
           await answerCallback(cq.id, '已刷新');
           continue;
         }

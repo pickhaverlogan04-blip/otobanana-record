@@ -165,7 +165,7 @@ function buildListPayload() {
   for (let i = 0; i < all.length; i += 2) {
     const row = [];
     for (const s of all.slice(i, i + 2)) {
-      row.push({ text: '🗑 ' + String(s.name).slice(0, 14), callback_data: `del|${s.uid}` });
+      row.push({ text: '🗑 ' + String(s.name).slice(0, 14), callback_data: `delask|${s.uid}` });
     }
     rows.push(row);
   }
@@ -251,6 +251,8 @@ async function checkBotCommands() {
       const cq = u.callback_query;
       if (cq) {
         const data = String(cq.data || '');
+        const seg0 = data.split('|');
+        const action0 = seg0[0];
         const fromChat = (cq.message && cq.message.chat) || {};
         replyChat = fromChat.id || TG_CHAT_ID;
         const cqMessageId = cq.message && cq.message.message_id;
@@ -258,6 +260,21 @@ async function checkBotCommands() {
           if (!cqMessageId) return;
           try { await fetch(`https://api.telegram.org/bot${TG}/deleteMessage`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ chat_id: replyChat, message_id: cqMessageId }) }); } catch (e) {}
         };
+        if (action0 === 'delask') {
+          // 二次确认，避免清单里误点删除
+          const cuid0 = seg0[1];
+          const nm = await fetchStreamerName(cuid0);
+          const kb = { inline_keyboard: [[{ text: '✅ 确认删除', callback_data: `del|${cuid0}` }, { text: '✖️ 取消', callback_data: 'cancel' }]] };
+          try {
+            await fetch(`https://api.telegram.org/bot${TG}/sendMessage`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ chat_id: replyChat || TG_CHAT_ID, text: `确定删除 <b>${nm}</b> 的全部录制任务？`, parse_mode: 'HTML', reply_markup: kb }),
+            });
+          } catch (e) {}
+          await answerCallback(cq.id, '请确认');
+          continue;
+        }
         if (data === 'refresh') {
           await renderList(true);
           await answerCallback(cq.id, '已刷新');
@@ -269,6 +286,7 @@ async function checkBotCommands() {
           continue;
         }
         const seg = data.split('|');
+        // aliases kept for legacy branches
         const action = seg[0];
         const cuid = seg[1];
         if (!cuid) { await answerCallback(cq.id, '数据异常'); continue; }

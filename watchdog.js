@@ -451,7 +451,11 @@ async function checkBotCommands() {
             console.log('edit list from button err', e.message);
             await renderList(true);
           }
-          await answerCallback(cq.id, '已刷新');
+          {
+            const t2 = new Date();
+            const hms = String(t2.getHours()).padStart(2, '0') + ':' + String(t2.getMinutes()).padStart(2, '0') + ':' + String(t2.getSeconds()).padStart(2, '0');
+            await answerCallback(cq.id, '已刷新 ' + hms);
+          }
           continue;
         }
         if (data === 'cancel') {
@@ -658,11 +662,14 @@ async function dispatch(workflow, inputs) {
     }
   }, 3000);
   // 单实例保护：新实例启动时若还有旧实例在跑，等它退出再干活
-  // （否则两个实例各建一条清单/各派发一次录制，群里会堆消息、账号会撞车）
+  // 注意：等待期间也要响应 bot 命令，否则用户点按钮会觉得"没反应"
   const MY_RUN_ID = process.env.GITHUB_RUN_ID || '';
   if (MY_RUN_ID) {
-    for (let w = 0; w < 30; w++) {
+    for (let w = 0; w < 12; w++) {
       let others = [];
+      try {
+        await checkBotCommands();
+      } catch (e) {}
       try {
         const rr = await fetchWithTimeout(
           `https://api.github.com/repos/${REPO}/actions/workflows/watchdog.yml/runs?per_page=10&status=in_progress`,
@@ -679,7 +686,7 @@ async function dispatch(workflow, inputs) {
         break;
       }
       console.log(`waiting for ${others.length} old instance(s) to stop:`, others.map((r) => r.id).join(','));
-      await sleep(30000);
+      await sleep(15000);
     }
   }
 

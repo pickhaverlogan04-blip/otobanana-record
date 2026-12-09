@@ -1,0 +1,42 @@
+name: otobanana-tg-selftest
+
+on:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Telegram reachability + getUpdates
+        env:
+          TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
+          TG_CHAT: ${{ secrets.TG_CHAT_ID }}
+        run: |
+          node -e "
+          const T = process.env.TG_BOT_TOKEN;
+          console.log('token present:', !!T, 'len=' + (T || '').length);
+          console.log('chat:', process.env.TG_CHAT);
+          (async () => {
+            try {
+              const r = await fetch('https://api.telegram.org/bot' + T + '/getMe', { signal: AbortSignal.timeout(15000) });
+              const j = await r.json();
+              console.log('getMe ok=', j.ok, 'bot=', j.result && j.result.username);
+            } catch (e) {
+              console.log('getMe FAILED:', e.name, e.message);
+            }
+            try {
+              const r2 = await fetch('https://api.telegram.org/bot' + T + '/getUpdates?timeout=0&allowed_updates=%5B%22message%22%2C%22callback_query%22%5D', { signal: AbortSignal.timeout(15000) });
+              const j2 = await r2.json();
+              console.log('getUpdates ok=', j2.ok, 'count=', (j2.result || []).length);
+              for (const u of (j2.result || []).slice(-5)) {
+                console.log('  update', u.update_id, u.callback_query ? ('cb:' + u.callback_query.data) : 'msg');
+              }
+            } catch (e) {
+              console.log('getUpdates FAILED:', e.name, e.message);
+            }
+          })();
+          "

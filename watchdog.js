@@ -5,25 +5,32 @@ const MAX_RUN_MS = 5.6 * 3600 * 1000;
 const FETCH_TIMEOUT = 15000;
 const MAX_CONSECUTIVE_FAIL = 12; // 连续失败 12 次（约 5 分钟）就退出，交给 cron 兜底重启
 
-// 长期监控的主播（用户明确：长期只有这两个，每场都录）
-const STREAMERS = [
-  { uid: 'a28c1be1-bb11-43fc-935a-c6c85bbb40e7', name: 'のん', useAlt: '0' },
-  { uid: '8a1bb465-3212-4041-b051-47df7b553a8f', name: 'かも', useAlt: '1' },
-  // しゅの：长期录制（用户 2026-12-09 指定）。没有专属账号，用灵活分配
-  { uid: 'a03b9c27-e2a5-4032-a0ae-5f4eb82d6959', name: 'しゅの', useAlt: '1', flexible: true },
-];
+// 主播清单从 streamers.json 读取（bot-control.yml 会通过 TG 命令自动改它）
+const CFG = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, 'streamers.json'), 'utf8'));
+const STREAMERS = CFG.longTerm || [];
+let TEMP_STREAMERS = CFG.temp || [];
 
-// 临时录制的主播：录满 remainStreams 场就自动从列表移除（用户说录几场就录几场）
-let TEMP_STREAMERS = [
-  // 以下为此前用户点名要录、但还没录成功的，各录 1 场
-  { uid: '53928009-faca-498b-8539-fa2ba6da75b9', name: 'ろーたーちゃん', useAlt: '0', flexible: true, remainStreams: 1 },
-  { uid: '7b3efd4b-7a7f-4b7f-9eb6-d95bdaf55c77', name: '小奈', useAlt: '1', flexible: true, remainStreams: 2 },
-  { uid: '9ac58961-f225-4ca8-99e2-96149663f0de', name: 'まお', useAlt: '0', flexible: true, remainStreams: 1 },
-  { uid: 'a19005bb-918d-4d65-a0ad-efa3da0cfc44', name: 'xxx', useAlt: '1', flexible: true, remainStreams: 1 },
-  { uid: '8c781e2f-65f6-4756-a5dc-c5f1d35f8c29', name: 'みりゅぅ', useAlt: '0', flexible: true, remainStreams: 1 },
-  { uid: 'dbe9d5aa-54b5-42b5-9cec-aa52220c9db4', name: '🐈‍⬛', useAlt: '1', flexible: true, remainStreams: 1, ignoreIds: ['607d419e-2454-4828-9f33-7a762aa8a0da'] },
-];
 
+const fs = require('fs');
+const path = require('path');
+const CFG_PATH = path.join(__dirname, 'streamers.json');
+
+// 把当前清单写回仓库里的 streamers.json，保证录满移除/配额递减不会因重启丢失
+async function saveConfig() {
+  try {
+    const body = JSON.stringify({ _comment: '主播清单配置。改这个文件即可增删录制任务。', longTerm: STREAMERS, temp: TEMP_STREAMERS }, null, 2);
+    const url = `https://api.github.com/repos/${REPO}/contents/streamers.json`;
+    const headers = { Authorization: `Bearer ${TOKEN}`, Accept: 'application/vnd.github+json', 'Content-Type': 'application/json', 'User-Agent': 'watchdog' };
+    const cur = await fetch(url, { headers });
+    const curJson = await cur.json();
+    const payload = { message: 'chore: watchdog sync streamers.json', content: Buffer.from(body).toString('base64') };
+    if (curJson && curJson.sha) payload.sha = curJson.sha;
+    const r = await fetch(url, { method: 'PUT', headers, body: JSON.stringify(payload) });
+    console.log('saveConfig ->', r.status);
+  } catch (e) {
+    console.log('saveConfig err', e.message);
+  }
+}
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // 自检：主循环超过 3 分钟没心跳就自杀，让 self-dispatch / cron 重新拉起
@@ -168,6 +175,7 @@ async function dispatch(workflow, inputs) {
         if (s.remainStreams <= 0) {
           TEMP_STREAMERS = TEMP_STREAMERS.filter((x) => x.uid !== s.uid);
           console.log('temp streamer removed from watch list:', s.name);
+          await saveConfig();
         }
       }
     }

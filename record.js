@@ -57,6 +57,9 @@ async function stillLive() {
       '--use-fake-ui-for-media-stream',
     ],
   });
+  // 记下浏览器创建时刻：Playwright 的 recordVideo 从这里就开始录了，
+  // 而音频要等入场后才开始，两者时差必须记录下来，合成时裁掉视频头部
+  const videoStartedAt = Date.now();
   const ctx = await browser.newContext({
     userAgent:
       'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
@@ -437,6 +440,19 @@ async function stillLive() {
     }
   } catch (e) {
     console.log('video save err', e.message);
+  }
+  // 记录"音频比录屏晚开始多久"：合成时用这个值裁掉视频头部，消除音画错位
+  try {
+    let audioStartedAt = 0;
+    try {
+      const s2 = await page.evaluate(() => (window.__recState && window.__recState.startedAt) || 0);
+      audioStartedAt = Number(s2) || 0;
+    } catch (e) {}
+    const offsetMs = audioStartedAt > 0 ? Math.max(0, audioStartedAt - videoStartedAt) : 0;
+    fs.writeFileSync(path.join(OUT, 'audio_offset.txt'), String(offsetMs), 'utf8');
+    console.log('audio video offset ms =', offsetMs, '(videoStartedAt=' + videoStartedAt + ', audioStartedAt=' + audioStartedAt + ')');
+  } catch (e) {
+    console.log('offset write err', e.message);
   }
   await browser.close();
   console.log('done, chunks =', count);

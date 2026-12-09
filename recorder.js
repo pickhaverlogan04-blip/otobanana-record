@@ -208,7 +208,24 @@
           if (tid) seenTrackIds[tid] = true;
           if (S.tracks > 8) return; // 防重复触发导致递归爆炸
           S.tracks++;
-          fromTrack(e.track);
+          var tr = e.track;
+          // 音轨可能因为主播断流重连而失效，监听并重新抓取
+          try {
+            tr.addEventListener('ended', function () {
+              S.trackEnded = (S.trackEnded || 0) + 1;
+              console.log('[rec] track ended, will re-capture');
+              S.trackHandled = false;
+            });
+            tr.addEventListener('mute', function () {
+              S.trackMuted = (S.trackMuted || 0) + 1;
+              console.log('[rec] track muted');
+            });
+            tr.addEventListener('unmute', function () {
+              S.trackMuted = 0;
+              console.log('[rec] track unmuted');
+            });
+          } catch (err) {}
+          fromTrack(tr);
         });
       } catch (err) {}
       return pc;

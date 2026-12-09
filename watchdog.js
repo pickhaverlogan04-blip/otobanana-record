@@ -114,7 +114,7 @@ async function dispatch(workflow, inputs) {
 
     // 统计"账号当前被谁占用"：长期主播在播算占用，临时主播已派发的任务也算占用
     // 目标是任一时刻同一个账号只服务一个直播间，避免互踢
-    const accountOwner = { '0': null, '1': null };
+    const accountOwner = { '0': null, '1': null, '2': null };// three accounts
     for (const s of [...STREAMERS, ...TEMP_STREAMERS]) {
       const live = liveMap[s.uid];
       if (!live) continue;
@@ -122,7 +122,8 @@ async function dispatch(workflow, inputs) {
       const assigned = s.assignedAlt !== undefined ? String(s.assignedAlt) : null;
       // 长期主播固定占号；临时主播只有在已派发（seen 命中）时才算占用
       if (!s.flexible) {
-        if (!accountOwner[String(s.useAlt)]) accountOwner[String(s.useAlt)] = s.name;
+        const fixed = String(s.useAlt);
+        if (!accountOwner[fixed]) accountOwner[fixed] = s.name;
       } else if (assigned !== null && seen.has(key)) {
         if (!accountOwner[assigned]) accountOwner[assigned] = s.name;
       }
@@ -140,19 +141,18 @@ async function dispatch(workflow, inputs) {
       console.log('LIVE', s.name, live.id, live.title || '');
       if (seen.has(key)) continue;
 
-      // 临时主播：必须挑一个当前没被占用的账号，否则两个直播间共用同一账号会互踢
+      // 灵活分配：挑一个当前没被占用的账号（三个号），都忙就等
       let useAlt = String(s.useAlt || '0');
       if (s.flexible) {
-        const mainFree = !accountOwner['0'];
-        const altFree = !accountOwner['1'];
-        if (mainFree && !altFree) useAlt = '0';
-        else if (altFree && !mainFree) useAlt = '1';
-        else if (!mainFree && !altFree) {
-          // 两个号都忙：这一轮先不派发，等有号空出来（避免互踢）
-          console.log('BOTH accounts busy, defer', s.name, 'to next round');
+        // 优先用 ALT / ALT2（主号留给 のん），再落到主号
+        const order = ['2', '1', '0'];
+        const picked = order.find((k) => !accountOwner[k]);
+        if (!picked) {
+          console.log('ALL accounts busy, defer', s.name, 'to next round');
           continue;
         }
-        console.log('assign account for', s.name, '->', useAlt === '1' ? 'ALT' : 'MAIN', '(free: MAIN=' + mainFree + ' ALT=' + altFree + ')');
+        useAlt = picked;
+        console.log('assign account for', s.name, '->', picked === '0' ? 'MAIN' : picked === '1' ? 'ALT' : 'ALT2', '(busy: MAIN=' + (accountOwner['0'] || '-') + ' ALT=' + (accountOwner['1'] || '-') + ' ALT2=' + (accountOwner['2'] || '-') + ')');
       }
 
       seen.add(key);

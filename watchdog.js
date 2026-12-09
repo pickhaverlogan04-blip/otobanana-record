@@ -118,11 +118,13 @@ async function sendOptions(uid, name, replyTo) {
   const kb = {
     inline_keyboard: [
       [
-        { text: '📹 录 1 场', callback_data: `add|${uid}|1` },
-        { text: '📹 录 3 场', callback_data: `add|${uid}|3` },
+        { text: '🎬 录本场', callback_data: `now|${uid}` },
+        { text: '⏭️ 录下一场', callback_data: `next|${uid}` },
       ],
-      [{ text: '♾️ 长期录制', callback_data: `long|${uid}` }],
-      [{ text: '⏭️ 本场不录（只录下一场）', callback_data: `skip|${uid}|1` }],
+      [
+        { text: '📹 录 3 场', callback_data: `add|${uid}|3` },
+        { text: '♾️ 长期录制', callback_data: `long|${uid}` },
+      ],
       [
         { text: '🗑 删除任务', callback_data: `del|${uid}` },
         { text: '✖️ 取消', callback_data: 'cancel' },
@@ -486,6 +488,41 @@ async function checkBotCommands() {
             console.log('[bot] manage err:', e.message);
           }
           await answerCallback(cq.id, '管理');
+          continue;
+        }
+        if (action0 === 'now' || action0 === 'next') {
+          // now = 录本场（含当前正在播的这场）；next = 录下一场（跳过当前这场）
+          const nuid = seg0[1];
+          const nname = await fetchStreamerName(nuid);
+          const isNext = action0 === 'next';
+          // 当前这场是不是在播
+          let curLive = null;
+          try {
+            const lr = await fetchWithTimeout(`https://otobanana.com/api/livestreams?streamerId=${nuid}`, { headers: { Accept: 'application/json' } });
+            const lj = await lr.json();
+            curLive = (lj.items || []).find((x) => x.status === 'live') || null;
+          } catch (e) {}
+          let ex = TEMP_STREAMERS.find((s) => s.uid === nuid);
+          if (!ex) {
+            ex = { uid: nuid, name: nname, useAlt: '1', flexible: true, remainStreams: 1 };
+            TEMP_STREAMERS.push(ex);
+          } else {
+            ex.remainStreams = (ex.remainStreams || 0) + 1;
+          }
+          if (isNext && curLive) {
+            // 跳过当前这场
+            ex.ignoreIds = [...(ex.ignoreIds || []), curLive.id];
+          }
+          if (!isNext && !curLive) {
+            // 本场没在播，就等下一场（不加 ignore）
+          }
+          saveConfig().catch((e) => console.log('saveConfig bg err', e.message));
+          uiView = 'list';
+          const msg = isNext
+            ? `✅ ${nname}：跳过当前${curLive ? '这场' : '（没在播）'}，下一场开始录`
+            : `✅ ${nname}：${curLive ? '现在这场' : '下一场'}开始录`;
+          try { await editThenDelete(replyChat || TG_CHAT_ID, cqMessageId, msg, 3000); } catch (e) {}
+          await answerCallback(cq.id, isNext ? '已设置下一场' : '已设置本场');
           continue;
         }
         if (action0 === 'delask') {

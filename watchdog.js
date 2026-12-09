@@ -7,7 +7,7 @@ const MAX_CONSECUTIVE_FAIL = 12; // 连续失败 12 次（约 5 分钟）就退�
 
 // 主播清单从 streamers.json 读取（bot-control.yml 会通过 TG 命令自动改它）
 const CFG = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, 'streamers.json'), 'utf8'));
-const STREAMERS = CFG.longTerm || [];
+let STREAMERS = CFG.longTerm || [];
 let TEMP_STREAMERS = CFG.temp || [];
 
 
@@ -102,6 +102,49 @@ async function tgReply(text) {
   }
 }
 
+// 发一条带按钮的消息，用户点一下就能选
+async function sendOptions(uid, name, replyTo) {
+  if (!TG) return;
+  const kb = {
+    inline_keyboard: [
+      [
+        { text: '📹 录 1 场', callback_data: `add|${uid}|1` },
+        { text: '📹 录 3 场', callback_data: `add|${uid}|3` },
+      ],
+      [{ text: '♾️ 长期录制', callback_data: `long|${uid}` }],
+      [{ text: '⏭️ 本场不录（只录下一场）', callback_data: `skip|${uid}|1` }],
+      [
+        { text: '🗑 删除任务', callback_data: `del|${uid}` },
+        { text: '✖️ 取消', callback_data: 'cancel' },
+      ],
+    ],
+  };
+  try {
+    await fetch(`https://api.telegram.org/bot${TG}/sendMessage`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        chat_id: replyTo || replyChat || TG_CHAT_ID,
+        text: `主播：<b>${name}</b>\n要怎么做？`,
+        parse_mode: 'HTML',
+        reply_markup: kb,
+      }),
+    });
+  } catch (e) {
+    console.log('sendOptions err', e.message);
+  }
+}
+
+async function answerCallback(id, text) {
+  if (!TG) return;
+  try {
+    await fetch(`https://api.telegram.org/bot${TG}/answerCallbackQuery`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ callback_query_id: id, text: text || 'ok' }),
+    });
+  } catch (e) {}
+}
 async function fetchStreamerName(uid) {
   try {
     const r = await fetch(`https://otobanana.com/api/livestreams?streamerId=${uid}`, { headers: { Accept: 'application/json' } });
@@ -121,12 +164,76 @@ async function fetchStreamerName(uid) {
 async function checkBotCommands() {
   if (!TG) return;
   try {
-    const url = `https://api.telegram.org/bot${TG}/getUpdates?timeout=0&allowed_updates=%5B%22message%22%5D` + (lastUpdateId ? `&offset=${lastUpdateId + 1}` : '');
+    const url = `https://api.telegram.org/bot${TG}/getUpdates?timeout=0&allowed_updates=%5B%22message%22%2C%22callback_query%22%5D` + (lastUpdateId ? `&offset=${lastUpdateId + 1}` : '');
     const r = await fetch(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT) });
     const j = await r.json();
     if (!j.ok) return;
     for (const u of j.result || []) {
       lastUpdateId = Math.max(lastUpdateId, u.update_id);
+      // 按钮点击
+      const cq = u.callback_query;
+      if (cq) {
+        const data = String(cq.data || '');
+        const fromChat = (cq.message && cq.message.chat) || {};
+        replyChat = fromChat.id || TG_CHAT_ID;
+        const cqMessageId = cq.message && cq.message.message_id;
+        const dropMsg = async () => {
+          if (!cqMessageId) return;
+          try { await fetch(`https://api.telegram.org/bot${TG}/deleteMessage`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ chat_id: replyChat, message_id: cqMessageId }) }); } catch (e) {}
+        };
+        if (data === 'cancel') {
+          await answerCallback(cq.id, '已取消');
+          await dropMsg();
+          continue;
+        }
+        const seg = data.split('|');
+        const action = seg[0];
+        const cuid = seg[1];
+        if (!cuid) { await answerCallback(cq.id, '数据异常'); continue; }
+        const cname = await fetchStreamerName(cuid);
+        let note = '';
+        if (action === 'add' || action === 'skip') {
+          const n = parseInt(seg[2] || '1', 10) || 1;
+          let skipIds = [];
+          if (action === 'skip') {
+            try {
+              const lr = await fetch(`https://otobanana.com/api/livestreams?streamerId=${cuid}`, { headers: { Accept: 'application/json' } });
+              const lj = await lr.json();
+              const live = (lj.items || []).find((x) => x.status === 'live');
+              if (live) skipIds = [live.id];
+            } catch (e) {}
+          }
+          const ex = TEMP_STREAMERS.find((s) => s.uid === cuid);
+          if (ex) {
+            ex.remainStreams += n;
+            if (skipIds.length) ex.ignoreIds = skipIds;
+            note = `${cname} 场次 +${n}，共 ${ex.remainStreams} 场`;
+          } else {
+            const e = { uid: cuid, name: cname, useAlt: '1', flexible: true, remainStreams: n };
+            if (skipIds.length) e.ignoreIds = skipIds;
+            TEMP_STREAMERS.push(e);
+            note = `临时录制：${cname}，录 ${n} 场${skipIds.length ? '（跳过当前场）' : ''}`;
+          }
+        } else if (action === 'long') {
+          if (STREAMERS.some((s) => s.uid === cuid)) {
+            note = `${cname} 已在长期列表`;
+          } else {
+            STREAMERS.push({ uid: cuid, name: cname, useAlt: '0', flexible: true });
+            note = `长期录制：${cname}`;
+          }
+        } else if (action === 'del') {
+          const before = STREAMERS.length + TEMP_STREAMERS.length;
+          STREAMERS = STREAMERS.filter((s) => s.uid !== cuid);
+          TEMP_STREAMERS = TEMP_STREAMERS.filter((s) => s.uid !== cuid);
+          note = STREAMERS.length + TEMP_STREAMERS.length === before ? `${cname} 不在列表里` : `已删除 ${cname} 的全部任务`;
+        }
+        await saveConfig();
+        await answerCallback(cq.id, '完成');
+        await tgReply('✅ ' + note);
+        await dropMsg();
+        continue;
+      }
+
       const msg = u.message || {};
       const chat0 = msg.chat || {};
       const isPrivate = chat0.type === 'private';
@@ -163,6 +270,14 @@ async function checkBotCommands() {
       }
       // 自然语言：带链接或 uid 就加任务
       const uid = parseUidFrom(text);
+      // 只发了链接（没带任何指令词）→ 弹按钮让用户选
+      const hasHint = /长期|一直|每次都|以后都|永久|本场不录|这场不录|当前不录|下一场|下场|下次开播|改成|调整为|剩\s*\d+\s*场|\d+\s*场/.test(text);
+      if (!hasHint) {
+        const optsName = await fetchStreamerName(uid);
+        await sendOptions(uid, optsName, replyChat || TG_CHAT_ID);
+        await cleanUp();
+        continue;
+      }
       if (!uid) continue;
       // 改场次：带链接/uid 且说"改成N场 / 剩N场"
       const mChange = text.match(/改成\s*(\d+)\s*场|改\s*(\d+)\s*场|剩\s*(\d+)\s*场|调整为\s*(\d+)\s*场/);

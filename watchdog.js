@@ -782,6 +782,20 @@ async function checkBotCommands(longPoll) {
         await tgReply('🗑 已删除 ' + arg);
         continue;
       }
+      // 手动刷新标签表 / 清单（群里直接说就行）
+      if (/刷新|更新|重刷/.test(text) && /标签|清单|列表/.test(text)) {
+        await cleanUp();
+        await renderTagList();
+        await renderList();
+        await tgReply('✅ 已刷新标签和清单');
+        continue;
+      }
+      if (/^(更新标签|刷新标签|标签更新)$/.test(text)) {
+        await cleanUp();
+        await renderTagList();
+        await tgReply('✅ 已刷新标签');
+        continue;
+      }
       // 自然语言：带链接或 uid 就加任务
       const uid = parseUidFrom(text);
       // 只发了链接（没带任何指令词）→ 弹按钮让用户选

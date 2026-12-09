@@ -452,6 +452,13 @@ async function checkBotCommands(longPoll) {
         console.log("[bot] callback:", data);
         const seg0 = data.split('|');
         const action0 = seg0[0];
+        // 兜底：任何未识别的动作都立刻回一句，绝不静默跳过
+        const KNOWN_ACTIONS = ['manage', 'now', 'next', 'add', 'long', 'del', 'delask', 'refresh', 'cancel'];
+        if (!KNOWN_ACTIONS.includes(action0) && !KNOWN_ACTIONS.includes(data)) {
+          console.log('[bot] unknown action:', data);
+          await answerCallback(cq.id, '未识别操作: ' + action0);
+          continue;
+        }
         const fromChat = (cq.message && cq.message.chat) || {};
         replyChat = fromChat.id || TG_CHAT_ID;
         const cqMessageId = cq.message && cq.message.message_id;

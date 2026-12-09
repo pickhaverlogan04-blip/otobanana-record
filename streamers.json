@@ -1,69 +1,83 @@
 {
-    "_comment":  "主播清单配置。改这个文件即可增删录制任务，bot-control.yml 会通过 TG 命令自动修改它。",
-    "longTerm":  [
-                     {
-                         "uid":  "a28c1be1-bb11-43fc-935a-c6c85bbb40e7",
-                         "name":  "のん",
-                         "useAlt":  "0"
-                     },
-                     {
-                         "uid":  "8a1bb465-3212-4041-b051-47df7b553a8f",
-                         "name":  "かも",
-                         "useAlt":  "1"
-                     },
-                     {
-                         "uid":  "a03b9c27-e2a5-4032-a0ae-5f4eb82d6959",
-                         "name":  "しゅの",
-                         "useAlt":  "2",
-                         "flexible":  true
-                     }
-                 ],
-    "temp":  [
-                 {
-                     "uid":  "53928009-faca-498b-8539-fa2ba6da75b9",
-                     "name":  "ろーたーちゃん",
-                     "useAlt":  "0",
-                     "flexible":  true,
-                     "remainStreams":  1
-                 },
-                 {
-                     "uid":  "7b3efd4b-7a7f-4b7f-9eb6-d95bdaf55c77",
-                     "name":  "小奈",
-                     "useAlt":  "1",
-                     "flexible":  true,
-                     "remainStreams":  2
-                 },
-                 {
-                     "uid":  "9ac58961-f225-4ca8-99e2-96149663f0de",
-                     "name":  "まお",
-                     "useAlt":  "0",
-                     "flexible":  true,
-                     "remainStreams":  1
-                 },
-                 {
-                     "uid":  "a19005bb-918d-4d65-a0ad-efa3da0cfc44",
-                     "name":  "xxx",
-                     "useAlt":  "1",
-                     "flexible":  true,
-                     "remainStreams":  1
-                 },
-                 {
-                     "uid":  "8c781e2f-65f6-4756-a5dc-c5f1d35f8c29",
-                     "name":  "みりゅぅ",
-                     "useAlt":  "0",
-                     "flexible":  true,
-                     "remainStreams":  1
-                 },
-                 {
-                     "uid":  "dbe9d5aa-54b5-42b5-9cec-aa52220c9db4",
-                     "name":  "🐈‍⬛",
-                     "useAlt":  "1",
-                     "flexible":  true,
-                     "remainStreams":  1,
-                     "ignoreIds":  [
-                                       "607d419e-2454-4828-9f33-7a762aa8a0da"
-                                   ]
-                 }
-             ],
-    "_listMessageId":  87
+  "_comment": "主播清单配置。改这个文件即可增删录制任务。",
+  "_listMessageId": 93,
+  "longTerm": [
+    {
+      "uid": "a28c1be1-bb11-43fc-935a-c6c85bbb40e7",
+      "name": "のん",
+      "useAlt": "0"
+    },
+    {
+      "uid": "8a1bb465-3212-4041-b051-47df7b553a8f",
+      "name": "かも",
+      "useAlt": "1"
+    },
+    {
+      "uid": "a03b9c27-e2a5-4032-a0ae-5f4eb82d6959",
+      "name": "しゅの",
+      "useAlt": "2",
+      "flexible": true
+    }
+  ],
+  "temp": [
+    {
+      "uid": "53928009-faca-498b-8539-fa2ba6da75b9",
+      "name": "ろーたーちゃん",
+      "useAlt": "0",
+      "flexible": true,
+      "remainStreams": 1
+    },
+    {
+      "uid": "7b3efd4b-7a7f-4b7f-9eb6-d95bdaf55c77",
+      "name": "小奈",
+      "useAlt": "1",
+      "flexible": true,
+      "remainStreams": 1,
+      "assignedAlt": "2"
+    },
+    {
+      "uid": "9ac58961-f225-4ca8-99e2-96149663f0de",
+      "name": "まお",
+      "useAlt": "0",
+      "flexible": true,
+      "remainStreams": 1
+    },
+    {
+      "uid": "a19005bb-918d-4d65-a0ad-efa3da0cfc44",
+      "name": "xxx",
+      "useAlt": "1",
+      "flexible": true,
+      "remainStreams": 1
+    },
+    {
+      "uid": "dbe9d5aa-54b5-42b5-9cec-aa52220c9db4",
+      "name": "🐈‍⬛",
+      "useAlt": "1",
+      "flexible": true,
+      "remainStreams": 1,
+      "ignoreIds": [
+        "607d419e-2454-4828-9f33-7a762aa8a0da"
+      ]
+    },
+    {
+      "uid": "a43edf43-4147-42cf-8199-7268cde62bec",
+      "name": "🥂ゆうな",
+      "useAlt": "1",
+      "flexible": true,
+      "remainStreams": 1,
+      "ignoreIds": [
+        "a0571338-be53-4a5e-9c58-96fb91c4fe4b"
+      ]
+    },
+    {
+      "uid": "92df3c9d-f3fb-48ea-b516-b82e32350bc2",
+      "name": "𓏲𓎨ಇ喘にゃんこ",
+      "useAlt": "1",
+      "flexible": true,
+      "remainStreams": 1,
+      "ignoreIds": [
+        "1d463187-6b06-42e2-b148-79dc58c94227"
+      ]
+    }
+  ]
 }

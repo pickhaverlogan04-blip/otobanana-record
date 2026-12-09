@@ -451,16 +451,24 @@ async function stillLive() {
   } catch (e) {
     console.log('video save err', e.message);
   }
-  // 记录"音频比录屏晚开始多久"：合成时用这个值裁掉视频头部，消除音画错位
+  // 记录"录屏开头空白段有多长"：优先用入场时刻（画面真正出现的点），
+  // 音频开始时刻会晚几秒，用它裁会多裁掉一点直播间画面
   try {
     let audioStartedAt = 0;
+    let enterAtMs = 0;
     try {
-      const s2 = await page.evaluate(() => (window.__recState && window.__recState.startedAt) || 0);
-      audioStartedAt = Number(s2) || 0;
+      const s2 = await page.evaluate(() => ({
+        startedAt: (window.__recState && window.__recState.startedAt) || 0,
+        enterAtMs: (window.__recState && window.__recState.enterAtMs) || 0,
+      }));
+      audioStartedAt = Number(s2.startedAt) || 0;
+      enterAtMs = Number(s2.enterAtMs) || 0;
     } catch (e) {}
-    const offsetMs = audioStartedAt > 0 ? Math.max(0, audioStartedAt - videoStartedAt) : 0;
+    // 入场时刻更接近"直播间画面出现"，优先用它；没有就退回音频开始时刻
+    const pivot = enterAtMs > 0 ? enterAtMs : audioStartedAt;
+    const offsetMs = pivot > 0 ? Math.max(0, pivot - videoStartedAt) : 0;
     fs.writeFileSync(path.join(OUT, 'audio_offset.txt'), String(offsetMs), 'utf8');
-    console.log('audio video offset ms =', offsetMs, '(videoStartedAt=' + videoStartedAt + ', audioStartedAt=' + audioStartedAt + ')');
+    console.log('blank head ms =', offsetMs, '(videoStartedAt=' + videoStartedAt + ', enterAtMs=' + enterAtMs + ', audioStartedAt=' + audioStartedAt + ')');
   } catch (e) {
     console.log('offset write err', e.message);
   }

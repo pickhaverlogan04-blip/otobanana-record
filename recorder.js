@@ -286,6 +286,7 @@
               S.entered = true;
               S.enterText = t.trim().slice(0, 30);
               S.enterAt = tries;
+              S.enterAtMs = Date.now(); // 入场时刻（毫秒），用于精确裁掉录屏开头的空白段
               lastClick = Date.now();
               return;
             }

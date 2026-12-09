@@ -226,18 +226,24 @@ async function renderTagList() {
   const p = buildTagPayload();
   const body = { chat_id: TG_CHAT_ID, text: p.text, parse_mode: 'HTML', disable_web_page_preview: true };
   if (tagMessageId) {
-    try {
-      const r = await fetchWithTimeout(`https://api.telegram.org/bot${TG}/editMessageText`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...body, message_id: tagMessageId }),
-      });
-      const j = await r.json();
-      if (j.ok) return;
-      if (/message is not modified/i.test(j.description || '')) return;
-      if (!/not found|message to edit/i.test(j.description || '')) return;
-    } catch (e) {
-      return;
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      try {
+        const r = await fetchWithTimeout(`https://api.telegram.org/bot${TG}/editMessageText`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ...body, message_id: tagMessageId }),
+        });
+        const j = await r.json();
+        if (j.ok) return;
+        if (/message is not modified/i.test(j.description || '')) return;
+        const desc = j.description || '';
+        console.log(`edit tag list failed (attempt ${attempt}):`, desc);
+        if (!/not found|message to edit/i.test(desc)) { await sleep(1500 * attempt); continue; }
+        break; // 消息不存在 → 走重建
+      } catch (e) {
+        console.log(`edit tag list err (attempt ${attempt}):`, e.message);
+        await sleep(1500 * attempt);
+      }
     }
   }
   try {

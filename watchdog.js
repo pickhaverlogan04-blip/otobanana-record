@@ -268,31 +268,35 @@ async function renderTagList() {
 }
 // 最近上传到群的录制（从 artifact 列表推断：artifact 名字里带 uid 前8位和 live_id）
 let recentUploads = [];
+// 「上传中」记录：查正在进行中的录制任务，看它的 Upload to Telegram 步骤是否在跑
+// 用户要求：上传到群之后不要显示记录，只有正在上传时才显示
 async function refreshRecentUploads() {
+  recentUploads = [];
   try {
-    const r = await fetchWithTimeout(`https://api.github.com/repos/${REPO}/actions/artifacts?per_page=8`, {
+    const r = await fetchWithTimeout(`https://api.github.com/repos/${REPO}/actions/workflows/record.yml/runs?per_page=6`, {
       headers: { Authorization: `Bearer ${TOKEN}`, Accept: 'application/vnd.github+json', 'User-Agent': 'watchdog' },
     }, 15000);
     const j = await r.json();
+    const active = (j.workflow_runs || []).filter((x) => x.status === 'in_progress' || x.status === 'queued');
+    if (!active.length) return;
     const all = [...STREAMERS, ...TEMP_STREAMERS];
-    const out = [];
-    // 只保留今天的（北京时间），历史的不往清单里堆
-    const nowBJ = new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
-    for (const a of j.artifacts || []) {
-      const tBJ = new Date(new Date(a.created_at).getTime() + 8 * 3600 * 1000).toISOString().slice(0, 10);
-      if (tBJ !== nowBJ) continue;
-      const m = String(a.name || '').match(/^live-([0-9a-f]{8})-/i);
-      if (!m) continue;
-      const shortUid = m[1].toLowerCase();
-      const s = all.find((x) => String(x.uid).toLowerCase().startsWith(shortUid));
-      out.push({
-        name: s ? s.name : shortUid,
-        mb: Math.round((a.size_in_bytes || 0) / 1048576 * 10) / 10,
-        at: a.created_at,
-      });
-      if (out.length >= 3) break;
+    for (const run of active.slice(0, 3)) {
+      let jobs = null;
+      try {
+        const jr = await fetchWithTimeout(`https://api.github.com/repos/${REPO}/actions/runs/${run.id}/jobs`, {
+          headers: { Authorization: `Bearer ${TOKEN}`, Accept: 'application/vnd.github+json', 'User-Agent': 'watchdog' },
+        }, 12000);
+        jobs = await jr.json();
+      } catch (e) {
+        continue;
+      }
+      const rec = (jobs.jobs || []).find((x) => x.name === 'record');
+      if (!rec) continue;
+      const up = (rec.steps || []).find((s) => /Upload to Telegram/i.test(s.name));
+      const uploading = up && up.status === 'in_progress';
+      // 从 run 的显示标题里拿不到主播名，就用 live_id 反查不到，直接标「上传中」
+      recentUploads.push({ name: uploading ? '上传中' : '处理中', mb: 0, stage: uploading ? 'upload' : 'processing' });
     }
-    recentUploads = out;
   } catch (e) {
     console.log('recent uploads err', e.message);
   }
@@ -336,12 +340,13 @@ function buildListPayload() {
     idx++;
     lines.push(`  ${idx}. ${s.name} · 剩${s.remainStreams}场`);
   }
-  // 最近上传到群的
+  // 正在上传/处理中才显示（传完之后就不显示）
   if (recentUploads.length) {
     lines.push('');
-    lines.push(`<b>📤 已上传 ${recentUploads.length}</b>`);
+    const upCount = recentUploads.filter((x) => x.stage === 'upload').length;
+    lines.push(upCount ? `<b>📤 正在上传 ${upCount}</b>` : '<b>⚙️ 处理中</b>');
     for (const u of recentUploads) {
-      lines.push(`  · ${u.name} · ${u.mb}MB`);
+      lines.push(`  · ${u.stage === 'upload' ? '上传到群里…' : '合成中…'}`);
     }
   }
   const rows = [[{ text: '⚙️ 管理', callback_data: 'manage' }, { text: '🔄 刷新', callback_data: 'refresh' }]];

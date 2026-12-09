@@ -242,8 +242,13 @@ jobs:
             fi
           fi
           if [ -n "$AUDIO" ] && [ -s out/screen.webm ]; then
-            echo "merge screen video + audio ($AUDIO)"
-            ffmpeg -y -i out/screen.webm -i "$AUDIO" \
+            # 录屏从浏览器创建就开始录，音频要等入场后才开始，两者差十几秒
+            # 用 record.js 记录的 offset 裁掉视频头部，消除音画错位
+            OFFSET_MS=0
+            if [ -s out/audio_offset.txt ]; then OFFSET_MS=$(cat out/audio_offset.txt); fi
+            OFFSET_S=$(awk -v ms="$OFFSET_MS" 'BEGIN{ if (ms+0 > 0) printf "%.3f", ms/1000; else printf "0" }')
+            echo "merge with -ss $OFFSET_S (offset ${OFFSET_MS}ms)"
+            ffmpeg -y -ss "$OFFSET_S" -i out/screen.webm -i "$AUDIO" \
               -map 0:v:0 -map 1:a:0 -c:v libx264 -preset veryfast -crf 26 -pix_fmt yuv420p \
               -c:a copy -shortest "out/recording_with_chat.mp4" || true
           fi
@@ -299,7 +304,7 @@ jobs:
 
       - name: Cleanup intermediates after artifact
         if: always()
-        run: rm -f out/all.webm out/audio.pcm out/part_*.webm out/screen.webm || true
+        run: rm -f out/all.webm out/audio.pcm out/part_*.webm out/screen.webm out/audio_offset.txt || true
 
       - name: Upload to Telegram
         if: success() && github.event.inputs.skip_upload != '1'

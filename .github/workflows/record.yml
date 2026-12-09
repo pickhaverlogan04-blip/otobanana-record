@@ -256,8 +256,7 @@ jobs:
                 -c:v libx264 -tune stillimage -pix_fmt yuv420p -c:a copy -shortest "out/recording.mp4" || true
             fi
           fi
-          # cleanup intermediates
-          rm -f out/all.webm out/audio.pcm out/part_*.webm out/screen.webm || true
+          # 中间文件先保留，artifact 里存一份原始分片（历史教训：提前删导致无法补救）
           ls -la out
 
       - name: Drop silent result
@@ -295,6 +294,11 @@ jobs:
           path: out
           retention-days: 30
           if-no-files-found: warn
+
+      - name: Cleanup intermediates after artifact
+        if: always()
+        run: rm -f out/all.webm out/audio.pcm out/part_*.webm out/screen.webm || true
+
       - name: Upload to Telegram
         if: success() && github.event.inputs.skip_upload != '1'
         env:

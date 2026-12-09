@@ -232,6 +232,7 @@ async function stillLive() {
   let lastLog = 0;
   let volChecks = 0;
   let lastLiveConfirmedAt = Date.now();
+  let silentStreak = 0;
   const REOPEN_TOLERANCE_MS = 5 * 60 * 1000; // 5 分钟内换 id 视为"重开"，超过视为"新的一场"
   function tryMeasureOne(file) {
     try {
@@ -319,11 +320,41 @@ async function stillLive() {
       console.log(`VOLUME_CHECK #${volChecks} mean_volume=${mv} dB (silent if ~-91)`);
       // null = 读分片失败（不是静音！），绝不能据此重启录音器，否则越修越断
       if (mv !== null && mv < -80) {
-        console.log('AUDIO SILENT -> triggering repair');
-        try {
-          const rep = await page.evaluate(() => (window.__repairAudio ? window.__repairAudio() : 'no-repair-hook'));
-          console.log('REPAIR result:', rep);
-        } catch (e) { console.log('repair err', e.message); }
+        silentStreak++;
+        console.log('AUDIO SILENT, streak =', silentStreak);
+        if (silentStreak >= 2) {
+          // 连续两次静音（约 3 分钟）：说明音轨已死（主播断流重连导致旧 track 失效），
+          // 原地重建录音器没用，必须重新加载页面重新入场，让 WebRTC 重新建立
+          console.log('PERSISTENT SILENCE -> reload page and re-enter to re-establish stream');
+          try {
+            const curUrl = page.url();
+            await page.goto(curUrl, { waitUntil: 'domcontentloaded', timeout: 60000 });
+            await page.waitForTimeout(6000);
+            await page
+              .evaluate(() => {
+                try {
+                  const btns = Array.from(document.querySelectorAll('button'));
+                  const b = btns.find((x) => /確認して配信に参加する|配信に参加する|参加する|入室/.test(x.innerText || ''));
+                  if (b) { b.click(); return 'clicked'; }
+                  return 'no-button';
+                } catch (e) { return 'err'; }
+              })
+              .catch(() => 'eval-fail');
+            console.log('reloaded and re-entered, waiting for audio to resume');
+            silentStreak = 0;
+          } catch (e) {
+            console.log('reload err', e.message);
+          }
+        } else {
+          // 第一次静音：先试原地修复（有时只是 AudioContext 被挂起）
+          console.log('first silent -> soft repair');
+          try {
+            const rep = await page.evaluate(() => (window.__repairAudio ? window.__repairAudio() : 'no-repair-hook'));
+            console.log('REPAIR result:', rep);
+          } catch (e) { console.log('repair err', e.message); }
+        }
+      } else if (mv !== null) {
+        silentStreak = 0; // 有声音，清零
       }
     }if (st && Date.now() - lastLog > 60000) {
       console.log('state', JSON.stringify(st));

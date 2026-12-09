@@ -164,6 +164,29 @@ async function checkBotCommands() {
       // 自然语言：带链接或 uid 就加任务
       const uid = parseUidFrom(text);
       if (!uid) continue;
+      // 改场次：带链接/uid 且说"改成N场 / 剩N场"
+      const mChange = text.match(/改成\s*(\d+)\s*场|改\s*(\d+)\s*场|剩\s*(\d+)\s*场|调整为\s*(\d+)\s*场/);
+      if (mChange) {
+        const nn = parseInt(mChange[1] || mChange[2] || mChange[3] || mChange[4], 10);
+        const ex = TEMP_STREAMERS.find((s) => s.uid === uid);
+        if (ex && nn >= 0) {
+          ex.remainStreams = nn;
+          if (nn === 0) {
+            TEMP_STREAMERS = TEMP_STREAMERS.filter((s) => s.uid !== uid);
+            await saveConfig();
+            await tgReply(`✅ ${ex.name} 场次改为 0，任务已移除`);
+          } else {
+            await saveConfig();
+            await tgReply(`✅ ${ex.name} 剩余场次改为 ${nn} 场`);
+          }
+        } else if (ex) {
+          await tgReply('场次要 >= 0');
+        } else {
+          await tgReply('这个主播不在临时列表（长期任务不需要场次）');
+        }
+        continue;
+      }
+
       const isLong = /长期|一直|每次都|以后都|永久/.test(text);
       const skipCurrent = /本场不录|这场不录|当前不录|下一场|下场|下次开播/.test(text);
       const mNum = text.match(/(\d+)\s*场/);

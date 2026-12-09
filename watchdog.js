@@ -21,11 +21,11 @@ async function saveConfig() {
     const body = JSON.stringify({ _comment: '主播清单配置。改这个文件即可增删录制任务。', _listMessageId: listMessageId, longTerm: STREAMERS, temp: TEMP_STREAMERS }, null, 2);
     const url = `https://api.github.com/repos/${REPO}/contents/streamers.json`;
     const headers = { Authorization: `Bearer ${TOKEN}`, Accept: 'application/vnd.github+json', 'Content-Type': 'application/json', 'User-Agent': 'watchdog' };
-    const cur = await fetch(url, { headers });
+    const cur = await fetchWithTimeout(url, { headers });
     const curJson = await cur.json();
     const payload = { message: 'chore: watchdog sync streamers.json', content: Buffer.from(body).toString('base64') };
     if (curJson && curJson.sha) payload.sha = curJson.sha;
-    const r = await fetch(url, { method: 'PUT', headers, body: JSON.stringify(payload) });
+    const r = await fetchWithTimeout(url, { method: 'PUT', headers, body: JSON.stringify(payload) });
     console.log('saveConfig ->', r.status);
   } catch (e) {
     console.log('saveConfig err', e.message);
@@ -55,6 +55,16 @@ async function fetchT(url, opts) {
   }
 }
 
+// 硬超时 fetch：undici 的 AbortSignal.timeout 偶发不生效，会导致主循环永久卡死
+function fetchWithTimeout(url, options, ms) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => {
+    try { ctrl.abort(); } catch (e) {}
+  }, ms || FETCH_TIMEOUT);
+  return fetch(url, { ...(options || {}), signal: ctrl.signal })
+    .then((r) => r)
+    .finally(() => clearTimeout(timer));
+}
 async function getLive(uid) {
   try {
     const r = await fetchT(`https://otobanana.com/api/livestreams?streamerId=${uid}`, {
@@ -92,7 +102,7 @@ async function tgReply(text) {
   const target = replyChat || TG_CHAT_ID;
   if (!TG || !target) return;
   try {
-    await fetch(`https://api.telegram.org/bot${TG}/sendMessage`, {
+    await fetchWithTimeout(`https://api.telegram.org/bot${TG}/sendMessage`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ chat_id: target, text, parse_mode: 'HTML', disable_web_page_preview: true }),
@@ -120,7 +130,7 @@ async function sendOptions(uid, name, replyTo) {
     ],
   };
   try {
-    await fetch(`https://api.telegram.org/bot${TG}/sendMessage`, {
+    await fetchWithTimeout(`https://api.telegram.org/bot${TG}/sendMessage`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -138,7 +148,7 @@ async function sendOptions(uid, name, replyTo) {
 async function answerCallback(id, text) {
   if (!TG) return;
   try {
-    await fetch(`https://api.telegram.org/bot${TG}/answerCallbackQuery`, {
+    await fetchWithTimeout(`https://api.telegram.org/bot${TG}/answerCallbackQuery`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ callback_query_id: id, text: text || 'ok' }),
@@ -219,7 +229,7 @@ async function renderList(force) {
   const body = { chat_id: TG_CHAT_ID, text: payload.text, parse_mode: 'HTML', reply_markup: payload.reply_markup, disable_web_page_preview: true };
   if (listMessageId && !force) {
     try {
-      const r = await fetch(`https://api.telegram.org/bot${TG}/editMessageText`, {
+      const r = await fetchWithTimeout(`https://api.telegram.org/bot${TG}/editMessageText`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ ...body, message_id: listMessageId }),
@@ -232,7 +242,7 @@ async function renderList(force) {
     }
   }
   try {
-    const r2 = await fetch(`https://api.telegram.org/bot${TG}/sendMessage`, {
+    const r2 = await fetchWithTimeout(`https://api.telegram.org/bot${TG}/sendMessage`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
@@ -241,7 +251,7 @@ async function renderList(force) {
     if (j2.ok) {
       listMessageId = j2.result.message_id;
       try {
-        await fetch(`https://api.telegram.org/bot${TG}/pinChatMessage`, {
+        await fetchWithTimeout(`https://api.telegram.org/bot${TG}/pinChatMessage`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ chat_id: TG_CHAT_ID, message_id: listMessageId, disable_notification: true }),
@@ -264,13 +274,13 @@ async function renderList(force) {
 }
 async function fetchStreamerName(uid) {
   try {
-    const r = await fetch(`https://otobanana.com/api/livestreams?streamerId=${uid}`, { headers: { Accept: 'application/json' } });
+    const r = await fetchWithTimeout(`https://otobanana.com/api/livestreams?streamerId=${uid}`, { headers: { Accept: 'application/json' } });
     const j = await r.json();
     const live = (j.items || []).find((x) => x.status === 'live');
     if (live && live.streamerName) return live.streamerName;
   } catch (e) {}
   try {
-    const r2 = await fetch(`https://otobanana.com/api/users/${uid}/`, { headers: { Accept: 'application/json' } });
+    const r2 = await fetchWithTimeout(`https://otobanana.com/api/users/${uid}/`, { headers: { Accept: 'application/json' } });
     const u = await r2.json();
     return u.name || uid.slice(0, 8);
   } catch (e) {
@@ -282,7 +292,7 @@ async function checkBotCommands() {
   if (!TG) return;
   try {
     const url = `https://api.telegram.org/bot${TG}/getUpdates?timeout=0&allowed_updates=%5B%22message%22%2C%22callback_query%22%5D` + (lastUpdateId ? `&offset=${lastUpdateId + 1}` : '');
-    const r = await fetch(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT) });
+    const r = await fetchWithTimeout(url, {}, FETCH_TIMEOUT);
     const j = await r.json();
     if (!j.ok) return;
     for (const u of j.result || []) {
@@ -299,7 +309,7 @@ async function checkBotCommands() {
         const cqMessageId = cq.message && cq.message.message_id;
         const dropMsg = async () => {
           if (!cqMessageId) return;
-          try { await fetch(`https://api.telegram.org/bot${TG}/deleteMessage`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ chat_id: replyChat, message_id: cqMessageId }) }); } catch (e) {}
+          try { await fetchWithTimeout(`https://api.telegram.org/bot${TG}/deleteMessage`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ chat_id: replyChat, message_id: cqMessageId }) }); } catch (e) {}
         };
         if (action0 === 'manage') {
           try {
@@ -308,7 +318,7 @@ async function checkBotCommands() {
             console.log('[bot] manage: chat=' + targetChat + ' msgId=' + cqMessageId + ' rows=' + mp.reply_markup.inline_keyboard.length);
             let done = false;
             if (cqMessageId) {
-              const r = await fetch(`https://api.telegram.org/bot${TG}/editMessageText`, {
+              const r = await fetchWithTimeout(`https://api.telegram.org/bot${TG}/editMessageText`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ chat_id: targetChat, message_id: cqMessageId, text: mp.text, parse_mode: 'HTML', reply_markup: mp.reply_markup }),
@@ -318,7 +328,7 @@ async function checkBotCommands() {
               done = !!j.ok;
             }
             if (!done) {
-              const r2 = await fetch(`https://api.telegram.org/bot${TG}/sendMessage`, {
+              const r2 = await fetchWithTimeout(`https://api.telegram.org/bot${TG}/sendMessage`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ chat_id: targetChat, text: mp.text, parse_mode: 'HTML', reply_markup: mp.reply_markup }),
@@ -338,7 +348,7 @@ async function checkBotCommands() {
           const nm = await fetchStreamerName(cuid0);
           const kb = { inline_keyboard: [[{ text: '✅ 确认删除', callback_data: `del|${cuid0}` }, { text: '✖️ 取消', callback_data: 'cancel' }]] };
           try {
-            await fetch(`https://api.telegram.org/bot${TG}/sendMessage`, {
+            await fetchWithTimeout(`https://api.telegram.org/bot${TG}/sendMessage`, {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({ chat_id: replyChat || TG_CHAT_ID, text: `确定删除 <b>${nm}</b> 的全部录制任务？`, parse_mode: 'HTML', reply_markup: kb }),
@@ -351,7 +361,7 @@ async function checkBotCommands() {
           // 就地编辑被点的那条消息，不额外生成新消息
           const lp = buildListPayload();
           try {
-            const r = await fetch(`https://api.telegram.org/bot${TG}/editMessageText`, {
+            const r = await fetchWithTimeout(`https://api.telegram.org/bot${TG}/editMessageText`, {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({ chat_id: replyChat || TG_CHAT_ID, message_id: cqMessageId, text: lp.text, parse_mode: 'HTML', reply_markup: lp.reply_markup, disable_web_page_preview: true }),
@@ -385,7 +395,7 @@ async function checkBotCommands() {
           let skipIds = [];
           if (action === 'skip') {
             try {
-              const lr = await fetch(`https://otobanana.com/api/livestreams?streamerId=${cuid}`, { headers: { Accept: 'application/json' } });
+              const lr = await fetchWithTimeout(`https://otobanana.com/api/livestreams?streamerId=${cuid}`, { headers: { Accept: 'application/json' } });
               const lj = await lr.json();
               const live = (lj.items || []).find((x) => x.status === 'live');
               if (live) skipIds = [live.id];
@@ -430,7 +440,7 @@ async function checkBotCommands() {
       replyChat = replyTo;
       const cleanUp = async () => {
         if (isPrivate) return;
-        try { await fetch(`https://api.telegram.org/bot${TG}/deleteMessage`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ chat_id: chat0.id, message_id: msg.message_id }) }); } catch (e) {}
+        try { await fetchWithTimeout(`https://api.telegram.org/bot${TG}/deleteMessage`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ chat_id: chat0.id, message_id: msg.message_id }) }); } catch (e) {}
       };
       if (!isPrivate && TG_CHAT_ID && String(chat0.id) !== TG_CHAT_ID) continue;
       const text = (msg.text || '').trim();
@@ -499,7 +509,7 @@ async function checkBotCommands() {
       let skipIds = [];
       if (skipCurrent) {
         try {
-          const lr = await fetch(`https://otobanana.com/api/livestreams?streamerId=${uid}`, { headers: { Accept: 'application/json' } });
+          const lr = await fetchWithTimeout(`https://otobanana.com/api/livestreams?streamerId=${uid}`, { headers: { Accept: 'application/json' } });
           const lj = await lr.json();
           const live = (lj.items || []).find((x) => x.status === 'live');
           if (live) skipIds = [live.id];

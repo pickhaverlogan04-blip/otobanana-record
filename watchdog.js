@@ -17,7 +17,7 @@ const STREAMERS = [
 let TEMP_STREAMERS = [
   // 以下为此前用户点名要录、但还没录成功的，各录 1 场
   { uid: '53928009-faca-498b-8539-fa2ba6da75b9', name: 'ろーたーちゃん', useAlt: '0', flexible: true, remainStreams: 1 },
-  { uid: '7b3efd4b-7a7f-4b7f-9eb6-d95bdaf55c77', name: '小奈', useAlt: '1', flexible: true, remainStreams: 1 },
+  { uid: '7b3efd4b-7a7f-4b7f-9eb6-d95bdaf55c77', name: '小奈', useAlt: '1', flexible: true, remainStreams: 2 },
   { uid: '9ac58961-f225-4ca8-99e2-96149663f0de', name: 'まお', useAlt: '0', flexible: true, remainStreams: 1 },
   { uid: 'a19005bb-918d-4d65-a0ad-efa3da0cfc44', name: 'xxx', useAlt: '1', flexible: true, remainStreams: 1 },
   { uid: '8c781e2f-65f6-4756-a5dc-c5f1d35f8c29', name: 'みりゅぅ', useAlt: '0', flexible: true, remainStreams: 1 },

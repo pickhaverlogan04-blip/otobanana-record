@@ -236,6 +236,7 @@ async function stillLive() {
   let volChecks = 0;
   let lastLiveConfirmedAt = Date.now();
   let silentStreak = 0;
+  let evalFails = 0; // evaluate 连续失败计数（页面无响应时退出）
   const REOPEN_TOLERANCE_MS = 5 * 60 * 1000; // 5 分钟内换 id 视为"重开"，超过视为"新的一场"
   function tryMeasureOne(file) {
     try {
@@ -312,9 +313,18 @@ async function stillLive() {
     }
     let st = null;
     try {
-      st = await page.evaluate(() => window.__recState || null);
+      // evaluate 必须带超时：页面一旦无响应，这个调用会永久挂起整个录制循环
+      st = await Promise.race([
+        page.evaluate(() => window.__recState || null),
+        new Promise((_, rej) => setTimeout(() => rej(new Error('evaluate timeout')), 15000)),
+      ]);
     } catch (e) {
-      console.log('eval err', e.message);
+      evalFails++;
+      console.log('eval err', e.message, 'fails=' + evalFails);
+      if (evalFails >= 6) {
+        console.log('page unresponsive for', evalFails, 'rounds, stop recording to avoid hanging forever');
+        break;
+      }
     }
     // 全程持续自检（原来只查 3 次，超过 4.5 分钟后音频断了就再也发现不了）
     if (Date.now() - started > (volChecks + 1) * 90000) {
@@ -371,7 +381,7 @@ async function stillLive() {
       console.log('time guard');
       break;
     }
-    if (Date.now() - started > 60000 && !(await stillLive())) {
+    if (evalFails === 0 && Date.now() - started > 60000 && !(await stillLive())) {
       // 可能是被别的设备踢下线导致判定失败，先尝试恢复再判定
       console.log('stillLive=false, checking streamer-level status');
       const st2 = await checkLive();

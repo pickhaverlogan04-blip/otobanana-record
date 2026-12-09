@@ -299,7 +299,7 @@ async function renderList(force) {
         const cur = JSON.parse(fs.readFileSync(p2, 'utf8'));
         cur._listMessageId = listMessageId;
         fs.writeFileSync(p2, JSON.stringify(cur, null, 2));
-        await saveConfig();
+        saveConfig().catch((e) => console.log('saveConfig bg err', e.message)); // 后台写，不阻塞响应
       } catch (e) {}
     } else {
       console.log('send list failed:', j2.description);
@@ -462,7 +462,7 @@ async function checkBotCommands() {
           TEMP_STREAMERS = TEMP_STREAMERS.filter((s) => s.uid !== cuid);
           note = STREAMERS.length + TEMP_STREAMERS.length === before ? `${cname} 不在列表里` : `已删除 ${cname} 的全部任务`;
         }
-        await saveConfig();
+        saveConfig().catch((e) => console.log('saveConfig bg err', e.message)); // 后台写，不阻塞响应
         uiView = 'list';
         await answerCallback(cq.id, '完成');
         await tgReply('✅ ' + note);
@@ -501,7 +501,7 @@ async function checkBotCommands() {
           if (bid ? TEMP_STREAMERS[i].uid === bid : String(TEMP_STREAMERS[i].name).toLowerCase() === arg) TEMP_STREAMERS.splice(i, 1);
         }
         if (STREAMERS.length + TEMP_STREAMERS.length === b) { await tgReply('没找到 ' + arg); continue; }
-        await saveConfig();
+        saveConfig().catch((e) => console.log('saveConfig bg err', e.message)); // 后台写，不阻塞响应
         await tgReply('🗑 已删除 ' + arg);
         continue;
       }
@@ -525,10 +525,10 @@ async function checkBotCommands() {
           ex.remainStreams = nn;
           if (nn === 0) {
             TEMP_STREAMERS = TEMP_STREAMERS.filter((s) => s.uid !== uid);
-            await saveConfig();
+            saveConfig().catch((e) => console.log('saveConfig bg err', e.message));
             await tgReply(`✅ ${ex.name} 场次改为 0，任务已移除`);
           } else {
-            await saveConfig();
+            saveConfig().catch((e) => console.log('saveConfig bg err', e.message));
             await tgReply(`✅ ${ex.name} 剩余场次改为 ${nn} 场`);
           }
         } else if (ex) {
@@ -558,19 +558,19 @@ async function checkBotCommands() {
         const e = { uid, name, useAlt: '0', flexible: true };
         if (skipIds.length) e.ignoreIds = skipIds;
         STREAMERS.push(e);
-        await saveConfig();
+        saveConfig().catch((e) => console.log('saveConfig bg err', e.message)); // 后台写，不阻塞响应
         await tgReply(`✅ 长期录制：${name}${skipIds.length ? '（跳过当前场）' : ''}`);
       } else {
         const ex = TEMP_STREAMERS.find((s) => s.uid === uid);
         if (ex) {
           ex.remainStreams += n;
-          await saveConfig();
+          saveConfig().catch((e) => console.log('saveConfig bg err', e.message)); // 后台写，不阻塞响应
           await tgReply(`✅ ${name} 场次 +${n}，共 ${ex.remainStreams} 场`);
         } else {
           const e = { uid, name, useAlt: '1', flexible: true, remainStreams: n };
           if (skipIds.length) e.ignoreIds = skipIds;
           TEMP_STREAMERS.push(e);
-          await saveConfig();
+          saveConfig().catch((e) => console.log('saveConfig bg err', e.message)); // 后台写，不阻塞响应
           await tgReply(`✅ 临时录制：${name} 录 ${n} 场${skipIds.length ? '（跳过当前场）' : ''}`);
         }
       }
@@ -731,7 +731,7 @@ async function dispatch(workflow, inputs) {
         if (s.remainStreams <= 0) {
           TEMP_STREAMERS = TEMP_STREAMERS.filter((x) => x.uid !== s.uid);
           console.log('temp streamer removed from watch list:', s.name);
-          await saveConfig();
+          saveConfig().catch((e) => console.log('saveConfig bg err', e.message)); // 后台写，不阻塞响应
         }
       }
     }

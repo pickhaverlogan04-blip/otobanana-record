@@ -1,6 +1,7 @@
 {
   "_comment": "主播清单配置。改这个文件即可增删录制任务。",
   "_listMessageId": 105,
+  "_tagMessageId": 123,
   "longTerm": [
     {
       "uid": "a28c1be1-bb11-43fc-935a-c6c85bbb40e7",
@@ -102,8 +103,15 @@
       "name": "皎",
       "useAlt": "1",
       "flexible": true,
-      "remainStreams": 3
+      "remainStreams": 2,
+      "assignedAlt": "2"
+    },
+    {
+      "uid": "90eab6a9-9d41-4da1-9796-d517ed963b91",
+      "name": "ami",
+      "useAlt": "1",
+      "flexible": true,
+      "remainStreams": 1
     }
-  ],
-  "_tagMessageId": 123
+  ]
 }

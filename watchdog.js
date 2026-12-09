@@ -380,10 +380,15 @@ async function renderList(force) {
       if (j.ok) return;
       if (/message is not modified/i.test(j.description || '')) return;
       console.log('edit list failed:', j.description);
-      // 只有"消息不存在/被删"才允许重建
-      if (!/not found|message to edit/i.test(j.description || '')) return;
+      // 只有"消息不存在/被删"才允许重建；其它错误要告诉用户
+      if (!/not found|message to edit/i.test(j.description || '')) {
+        try { await sendTemp(TG_CHAT_ID, '⚠️ 清单编辑失败: ' + String(j.description || '').slice(0, 120), 8000); } catch (e2) {}
+        return;
+      }
     } catch (e) {
       console.log('edit list err', e.message);
+      // 刷新失败要让用户看得见，而不是静默
+      try { await sendTemp(TG_CHAT_ID, '⚠️ 清单刷新失败: ' + String(e.message || e).slice(0, 120), 8000); } catch (e2) {}
       return;
     }
   }

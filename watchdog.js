@@ -366,8 +366,6 @@ function buildManagePayload() {
 
 async function renderList(force) {
   if (!TG) return;
-  // 停在管理页时不刷新清单，否则会把管理页顶掉（Withny 那边的 ui.view 机制）
-  if (uiView !== 'list' && !force) return;
   const payload = buildListPayload();
   const body = { chat_id: TG_CHAT_ID, text: payload.text, parse_mode: 'HTML', reply_markup: payload.reply_markup, disable_web_page_preview: true };
   // 已有清单消息时：只就地编辑，失败就跳过（绝不新发，避免群里出现多条清单）

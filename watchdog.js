@@ -199,6 +199,57 @@ let listMessageId = (CFG && CFG._listMessageId) || 0;
 let uiView = 'list'; // list=清单页 / manage=管理页；非 list 时清单刷新要停手
 let currentLive = {}; // 每轮更新的「谁在播」快照
 
+// 群里视频存活表：从仓库 uploads.json 读，检测哪些视频消息已被用户删除
+let liveVideoUids = null; // null = 未检测过（标签不做过滤）；数组 = 已知存活的主播 short_id
+async function checkVideoAlive(chatId) {
+  let uploads = [];
+  try {
+    const r = await fetchWithTimeout(`https://api.github.com/repos/${REPO}/contents/uploads.json`, {
+      headers: { Authorization: `Bearer ${TOKEN}`, Accept: 'application/vnd.github+json', 'User-Agent': 'watchdog' },
+    }, 15000);
+    if (r.ok) {
+      const j = await r.json();
+      uploads = JSON.parse(Buffer.from(j.content, 'base64').toString('utf8'));
+    }
+  } catch (e) {
+    console.log('read uploads.json err', e.message);
+    return { ok: false, total: 0, alive: 0, msg: '读取上传记录失败' };
+  }
+  if (!Array.isArray(uploads) || !uploads.length) return { ok: true, total: 0, alive: 0, msg: '还没有上传记录' };
+  const aliveUids = [];
+  let alive = 0;
+  for (const u of uploads.slice(-30)) {
+    const mid = Number(u.msgId);
+    if (!mid) continue;
+    let exists = false;
+    try {
+      // 转发到同一群再立刻删除，用来判断原消息是否还在
+      const fr = await fetchWithTimeout(`https://api.telegram.org/bot${TG}/forwardMessage`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ chat_id: chatId, from_chat_id: chatId, message_id: mid }),
+      }, 15000);
+      const fj = await fr.json();
+      exists = !!fj.ok;
+      if (fj.ok && fj.result && fj.result.message_id) {
+        // 立刻删掉这条探测用的转发
+        fetchWithTimeout(`https://api.telegram.org/bot${TG}/deleteMessage`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ chat_id: chatId, message_id: fj.result.message_id }),
+        }, 10000).catch(() => {});
+      }
+    } catch (e) {
+      exists = false;
+    }
+    if (exists) {
+      alive++;
+      if (u.uid) aliveUids.push(String(u.uid));
+    }
+  }
+  liveVideoUids = aliveUids;
+  return { ok: true, total: uploads.length, alive, msg: `检测完成：${uploads.length} 条记录，${alive} 个视频还在` };
+}
 // 置顶「标签规则」：规则 + 每位主播的可点标签（按 A-Z 排序，随任务列表自动更新）
 let tagMessageId = (CFG && CFG._tagMessageId) || 0;
 function buildTagPayload() {
@@ -208,6 +259,11 @@ function buildTagPayload() {
   for (const s of all) {
     const tag = String(s.tag || s.name || '').trim();
     if (!tag) continue;
+    // 检测过视频存活后，只显示"群里还有视频"的主播
+    if (liveVideoUids !== null) {
+      const short = String(s.uid).slice(0, 8).toLowerCase();
+      if (!liveVideoUids.some((u) => String(u).toLowerCase().startsWith(short))) continue;
+    }
     if (seen.has(tag)) continue;
     seen.add(tag);
     rows.push({ tag, name: s.name });
@@ -794,6 +850,14 @@ async function checkBotCommands(longPoll) {
         await cleanUp();
         await renderTagList();
         await tgReply('✅ 已刷新标签');
+        continue;
+      }
+      // 检测群里视频是否被删（会短暂转发再删除，用来判断原消息还在不在）
+      if (/检查视频|视频检查|检测视频|同步标签/.test(text)) {
+        await cleanUp();
+        const vr = await checkVideoAlive(TG_CHAT_ID);
+        await renderTagList();
+        await tgReply('🔍 ' + vr.msg);
         continue;
       }
       // 自然语言：带链接或 uid 就加任务

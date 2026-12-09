@@ -233,26 +233,32 @@ async function stillLive() {
   let volChecks = 0;
   let lastLiveConfirmedAt = Date.now();
   const REOPEN_TOLERANCE_MS = 5 * 60 * 1000; // 5 分钟内换 id 视为"重开"，超过视为"新的一场"
-  function measureVolume() {
-    // 检查"最新的分片"，而不是永远第 1 片——否则中途音频断了根本发现不了
-    let part = null;
+  function tryMeasureOne(file) {
     try {
-      const parts = fs
-        .readdirSync(OUT)
-        .filter((f) => /^part_\d+\.webm$/.test(f))
-        .sort();
-      // 取倒数第二个：最后一个可能正在写入，ffmpeg 读不完整会返回 null
-      if (parts.length >= 2) part = path.join(OUT, parts[parts.length - 2]);
-      else if (parts.length === 1) part = path.join(OUT, parts[0]);
-    } catch (e) {}
-    if (!part || !fs.existsSync(part)) part = path.join(OUT, 'part_0001.webm');
-    if (!fs.existsSync(part)) return null;
-    try {
-      const r = require('child_process').spawnSync('ffmpeg', ['-hide_banner', '-i', part, '-af', 'volumedetect', '-f', 'null', '-'], { encoding: 'utf8' });
+      if (!fs.existsSync(file)) return null;
+      if (fs.statSync(file).size < 1024) return null; // 空/半截分片直接跳过
+      const r = require('child_process').spawnSync('ffmpeg', ['-hide_banner', '-i', file, '-af', 'volumedetect', '-f', 'null', '-'], { encoding: 'utf8' });
       const txt = String((r.stderr || '') + (r.stdout || ''));
       const m = txt.match(/mean_volume:\s*(-?[\d.]+) dB/);
       return m ? parseFloat(m[1]) : null;
     } catch (e) { return null; }
+  }
+  function measureVolume() {
+    // 优先测"最新一个已完成的分片"，失败就回退到其它分片，尽量别返回 null
+    let parts = [];
+    try {
+      parts = fs.readdirSync(OUT).filter((f) => /^part_\d+\.webm$/.test(f)).sort();
+    } catch (e) { return null; }
+    if (!parts.length) return null;
+    const candidates = [];
+    if (parts.length >= 2) candidates.push(parts[parts.length - 2]);
+    candidates.push(parts[0]);
+    if (parts.length >= 1) candidates.push(parts[parts.length - 1]);
+    for (const name of candidates) {
+      const v = tryMeasureOne(path.join(OUT, name));
+      if (v !== null) return v;
+    }
+    return null;
   }
   let reloginCount = 0;
   async function ensureInRoom() {
@@ -311,7 +317,8 @@ async function stillLive() {
       volChecks++;
       const mv = measureVolume();
       console.log(`VOLUME_CHECK #${volChecks} mean_volume=${mv} dB (silent if ~-91)`);
-      if (mv === null || mv < -80) {
+      // null = 读分片失败（不是静音！），绝不能据此重启录音器，否则越修越断
+      if (mv !== null && mv < -80) {
         console.log('AUDIO SILENT -> triggering repair');
         try {
           const rep = await page.evaluate(() => (window.__repairAudio ? window.__repairAudio() : 'no-repair-hook'));

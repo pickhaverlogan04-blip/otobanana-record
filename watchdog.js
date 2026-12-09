@@ -122,13 +122,14 @@ async function sendOptions(uid, name, replyTo) {
         { text: '⏭️ 录下一场', callback_data: `next|${uid}` },
       ],
       [
+        { text: '📹 本场+下一场（2场）', callback_data: `add|${uid}|2` },
         { text: '📹 录 3 场', callback_data: `add|${uid}|3` },
-        { text: '♾️ 长期录制', callback_data: `long|${uid}` },
       ],
       [
+        { text: '♾️ 长期录制', callback_data: `long|${uid}` },
         { text: '🗑 删除任务', callback_data: `del|${uid}` },
-        { text: '✖️ 取消', callback_data: 'cancel' },
       ],
+      [{ text: '✖️ 取消', callback_data: 'cancel' }],
     ],
   };
   try {

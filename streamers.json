@@ -96,6 +96,13 @@
       "flexible": true,
       "remainStreams": 2,
       "tag": "小奈"
+    },
+    {
+      "uid": "ef44d2dc-b15c-4a21-8283-f076b20b28db",
+      "name": "皎",
+      "useAlt": "1",
+      "flexible": true,
+      "remainStreams": 3
     }
   ]
 }

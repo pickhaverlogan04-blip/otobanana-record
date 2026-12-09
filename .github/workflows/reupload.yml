@@ -1,0 +1,66 @@
+name: otobanana-reupload
+
+# 手动重传：从 artifact 取已录好的视频，用新的文案重新发到群里
+on:
+  workflow_dispatch:
+    inputs:
+      artifact_name:
+        description: 'artifact 名称（live-...）'
+        required: true
+      caption:
+        description: '新的文案'
+        required: true
+
+jobs:
+  reupload:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download artifact
+        env:
+          GH_PAT: ${{ secrets.GH_PAT }}
+          NAME: ${{ github.event.inputs.artifact_name }}
+        run: |
+          set -e
+          API="https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts"
+          URL=$(curl -sf -H "Authorization: Bearer $GH_PAT" "$API?per_page=100" \
+            | jq -r --arg n "$NAME" '[.artifacts[] | select(.name == $n)][0].archive_download_url')
+          echo "url=$URL"
+          [ -z "$URL" ] || [ "$URL" = "null" ] && { echo "::error::artifact not found"; exit 1; }
+          curl -sfL -H "Authorization: Bearer $GH_PAT" "$URL" -o art.zip
+          ls -lh art.zip
+          mkdir -p out
+          unzip -o art.zip -d out
+          find out -name '*.mp4' | head -5
+
+      - name: Upload to Telegram
+        env:
+          TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
+          TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
+          CAPTION: ${{ github.event.inputs.caption }}
+        run: |
+          set -e
+          FILE=$(find out -name '*.mp4' | head -1)
+          echo "file=$FILE"
+          [ -z "$FILE" ] && { echo "::error::no mp4 in artifact"; exit 1; }
+          mkdir -p /tmp/tgdata && chmod 777 /tmp/tgdata
+          docker run -d --name tgapi -p 8081:8081 \
+            -e TELEGRAM_API_ID=2040 \
+            -e TELEGRAM_API_HASH=b18441a1ff607e10a989891a5462e627 \
+            -e TELEGRAM_LOCAL=1 \
+            -v /tmp/tgdata:/var/lib/telegram-bot-api \
+            aiogram/telegram-bot-api:latest --local
+          for i in $(seq 1 30); do
+            if curl -sf "http://127.0.0.1:8081/bot$TG_BOT_TOKEN/getMe" >/dev/null 2>&1; then echo "api ready"; break; fi
+            sleep 2
+          done
+          W=$(ffprobe -v error -select_streams v:0 -show_entries stream=width -of csv=p=0 "$FILE")
+          H=$(ffprobe -v error -select_streams v:0 -show_entries stream=height -of csv=p=0 "$FILE")
+          D=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$FILE" | cut -d. -f1)
+          ffmpeg -y -hide_banner -loglevel error -i "$FILE" -ss $((D / 2)) -frames:v 1 \
+            -vf "scale=320:320:force_original_aspect_ratio=decrease" -q:v 3 /tmp/thumb.jpg || true
+          ARGS=(-F "chat_id=$TG_CHAT_ID" -F "video=@$FILE" -F "caption=$CAPTION" -F "parse_mode=HTML"
+                -F "duration=$D" -F "width=$W" -F "height=$H" -F "supports_streaming=true")
+          if [ -s /tmp/thumb.jpg ]; then ARGS+=(-F "thumbnail=@/tmp/thumb.jpg"); fi
+          curl -s -X POST "http://127.0.0.1:8081/bot$TG_BOT_TOKEN/sendVideo" "${ARGS[@]}" -o resp.json
+          jq -r '.ok, (.description // empty), (.result.message_id // empty)' resp.json
+          jq -e '.ok == true' resp.json >/dev/null || { echo "::error::upload failed"; cat resp.json; exit 1; }

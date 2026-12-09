@@ -1,6 +1,6 @@
 {
   "_comment": "主播清单配置。改这个文件即可增删录制任务。",
-  "_listMessageId": 79,
+  "_listMessageId": 81,
   "longTerm": [
     {
       "uid": "a28c1be1-bb11-43fc-935a-c6c85bbb40e7",
@@ -32,7 +32,8 @@
       "name": "小奈",
       "useAlt": "1",
       "flexible": true,
-      "remainStreams": 2
+      "remainStreams": 1,
+      "assignedAlt": "2"
     },
     {
       "uid": "9ac58961-f225-4ca8-99e2-96149663f0de",

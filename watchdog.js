@@ -501,6 +501,7 @@ async function checkBotCommands() {
             const lj = await lr.json();
             curLive = (lj.items || []).find((x) => x.status === 'live') || null;
           } catch (e) {}
+          if (curLive) currentLive[nuid] = curLive; // 立刻生效
           let ex = TEMP_STREAMERS.find((s) => s.uid === nuid);
           if (!ex) {
             ex = { uid: nuid, name: nname, useAlt: '1', flexible: true, remainStreams: 1 };
@@ -540,6 +541,7 @@ async function checkBotCommands() {
             const lj = await lr.json();
             cur = (lj.items || []).find((x) => x.status === 'live') || null;
           } catch (e) {}
+          if (cur) currentLive[auid] = cur; // 立刻生效，清单马上显示"正在录制"
           let ex = TEMP_STREAMERS.find((s) => s.uid === auid);
           if (!ex) {
             ex = { uid: auid, name: aname, useAlt: '1', flexible: true, remainStreams: an };

@@ -108,7 +108,11 @@ async function stillLive() {
       }
       console.log('tokens refreshed:', changed, 'cookies updated');
       if (changed > 0) {
-        await persistCookies();
+        const ok = await persistCookies();
+        if (!ok) {
+          // 已经消耗了 refresh_token 却没能写回 → 这次录制注定失败，直接中止
+          throw new Error('SECRET_PERSIST_FAILED');
+        }
       }
     } catch (e) {
       console.log('refresh err', e.message);
@@ -121,39 +125,63 @@ async function stillLive() {
     const repo = process.env.GITHUB_REPOSITORY;
     if (!pat || !repo) {
       console.log('no GH_PAT/GITHUB_REPOSITORY, skip secret persist');
-      return;
+      return false;
     }
-    try {
-      const sodium = require('libsodium-wrappers');
-      await sodium.ready;
-      const pkRes = await fetch(`https://api.github.com/repos/${repo}/actions/secrets/public-key`, {
-        headers: { Authorization: `Bearer ${pat}`, Accept: 'application/vnd.github+json' },
-      });
-      if (!pkRes.ok) {
-        console.log('get public key failed', pkRes.status);
-        return;
+    // 写回失败会让 token 链断掉（下次用已消耗的 refresh_token → 401），
+    // 所以这里必须重试，最终失败要大声告警而不是静默继续
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      try {
+        const sodium = require('libsodium-wrappers');
+        await sodium.ready;
+        const pkRes = await fetch(`https://api.github.com/repos/${repo}/actions/secrets/public-key`, {
+          headers: { Authorization: `Bearer ${pat}`, Accept: 'application/vnd.github+json' },
+        });
+        if (!pkRes.ok) {
+          console.log(`get public key failed (attempt ${attempt}):`, pkRes.status);
+          await new Promise((r) => setTimeout(r, 2000 * attempt));
+          continue;
+        }
+        const pk = await pkRes.json();
+        const value = JSON.stringify(
+          cookies.map((c) => ({ name: c.name, value: c.value, domain: c.domain, path: c.path || '/' }))
+        );
+        const sealed = sodium.crypto_box_seal(sodium.from_string(value), sodium.from_base64(pk.key, sodium.base64_variants.ORIGINAL));
+        const b64 = sodium.to_base64(sealed, sodium.base64_variants.ORIGINAL);
+        const ua = process.env.USING_ALT || '0';
+        const target = ua === '2' ? 'OTO_COOKIES_ALT2' : ua === '1' ? 'OTO_COOKIES_ALT' : 'OTO_COOKIES';
+        const put = await fetch(`https://api.github.com/repos/${repo}/actions/secrets/${target}`, {
+          method: 'PUT',
+          headers: {
+            Authorization: `Bearer ${pat}`,
+            Accept: 'application/vnd.github+json',
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ encrypted_value: b64, key_id: pk.key_id }),
+        });
+        console.log('secret persisted:', target, put.status, `(attempt ${attempt})`);
+        if (put.ok) return true;
+        const errTxt = await put.text().catch(() => '');
+        console.log('secret persist failed body:', errTxt.slice(0, 160));
+        await new Promise((r) => setTimeout(r, 2000 * attempt));
+      } catch (e) {
+        console.log(`persist err (attempt ${attempt}):`, e.message);
+        await new Promise((r) => setTimeout(r, 2000 * attempt));
       }
-      const pk = await pkRes.json();
-      const value = JSON.stringify(
-        cookies.map((c) => ({ name: c.name, value: c.value, domain: c.domain, path: c.path || '/' }))
-      );
-      const sealed = sodium.crypto_box_seal(sodium.from_string(value), sodium.from_base64(pk.key, sodium.base64_variants.ORIGINAL));
-      const b64 = sodium.to_base64(sealed, sodium.base64_variants.ORIGINAL);
-      const ua = process.env.USING_ALT || '0';
-      const target = ua === '2' ? 'OTO_COOKIES_ALT2' : ua === '1' ? 'OTO_COOKIES_ALT' : 'OTO_COOKIES';
-      const put = await fetch(`https://api.github.com/repos/${repo}/actions/secrets/${target}`, {
-        method: 'PUT',
-        headers: {
-          Authorization: `Bearer ${pat}`,
-          Accept: 'application/vnd.github+json',
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ encrypted_value: b64, key_id: pk.key_id }),
-      });
-      console.log('secret persisted:', target, put.status);
-    } catch (e) {
-      console.log('persist err', e.message);
     }
+    // 三次都失败：必须让人知道，否则下次录制必 401
+    console.log('::error::SECRET PERSIST FAILED 3x - token chain may break!');
+    const tg = process.env.TG_BOT_TOKEN;
+    const chat = process.env.TG_CHAT_ID;
+    if (tg && chat) {
+      try {
+        await fetch(`https://api.telegram.org/bot${tg}/sendMessage`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ chat_id: chat, text: '⚠️ 登录态写回失败（3次）！下次录制可能会掉登录，请尽快重新登录账号。' }),
+        });
+      } catch (e) {}
+    }
+    return false;
   }
   await refreshTokens();
 

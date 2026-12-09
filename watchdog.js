@@ -190,8 +190,16 @@ function buildListPayload() {
     lines.push(`  ${idx}. ${s.name} · 剩${s.remainStreams}场`);
   }
   lines.push('');
-  lines.push('<i>点「管理」可删除任务</i>');
-  const rows = [[{ text: '⚙️ 管理', callback_data: 'manage' }, { text: '🔄 刷新', callback_data: 'refresh' }]];
+  lines.push('<i>点下方编号可删除对应任务（会先确认）</i>');
+  const rows = [];
+  const allEntries = [
+    ...longs.map((s) => ({ s })),
+    ...temps.map((s) => ({ s })),
+  ];
+  for (let i = 0; i < allEntries.length; i += 5) {
+    rows.push(allEntries.slice(i, i + 5).map((it, k) => ({ text: String(i + k + 1), callback_data: `delask|${it.s.uid}` })));
+  }
+  rows.push([{ text: '🔄 刷新', callback_data: 'refresh' }]);
   return { text: lines.join('\n'), reply_markup: { inline_keyboard: rows } };
 }
 

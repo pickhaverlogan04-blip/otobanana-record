@@ -130,13 +130,33 @@ function listText(cfg) {
       const isLong = /长期|一直|每次都|以后都|永久|一直录/.test(text);
       const mNum = text.match(/(\d+)\s*场/);
       const n = mNum ? Math.max(1, parseInt(mNum[1], 10)) : 1;
+      // 用户说"本场不录/下一场"时，跳过当前正在播的那一场
+      const skipCurrent = /本场不录|这场不录|当前不录|下一场|下场|下次开播/.test(text);
+      let skipIds = [];
+      if (skipCurrent) {
+        try {
+          const lr = await fetch(`https://otobanana.com/api/livestreams?streamerId=${autoUid}`, { headers: { Accept: 'application/json' } });
+          const lj = await lr.json();
+          const live = (lj.items || []).find((x) => x.status === 'live');
+          if (live) {
+            skipIds = [live.id];
+            console.log('will skip current stream', live.id);
+          } else {
+            console.log('skipCurrent requested but not live now');
+          }
+        } catch (e) {
+          console.log('skip lookup err', e.message);
+        }
+      }
       const name = await fetchName(autoUid);
       if (isLong) {
         if (cfg.longTerm.some((s) => s.uid === autoUid)) {
           await reply(`已经在长期列表里了：${name}`);
           continue;
         }
-        cfg.longTerm.push({ uid: autoUid, name, useAlt: '0', flexible: true });
+        const entry = { uid: autoUid, name, useAlt: '0', flexible: true };
+        if (skipIds.length) entry.ignoreIds = skipIds;
+        cfg.longTerm.push(entry);
         const st = await saveCfg(cfg, `feat: add long-term ${name}`);
         const ws = await restartWatchdog();
         await reply(`✅ 长期录制：${name}\n以后每场都录（保存=${st} 看门狗=${ws}）`);
@@ -148,7 +168,9 @@ function listText(cfg) {
           const ws = await restartWatchdog();
           await reply(`✅ ${name} 的场次 +${n}，现在共 ${exist.remainStreams} 场（保存=${st} 看门狗=${ws}）`);
         } else {
-          cfg.temp.push({ uid: autoUid, name, useAlt: '1', flexible: true, remainStreams: n });
+          const te = { uid: autoUid, name, useAlt: '1', flexible: true, remainStreams: n };
+          if (skipIds.length) te.ignoreIds = skipIds;
+          cfg.temp.push(te);
           const st = await saveCfg(cfg, `feat: add temp ${name} x${n}`);
           const ws = await restartWatchdog();
           await reply(`✅ 临时录制：${name}，录 ${n} 场后自动移除（保存=${st} 看门狗=${ws}）`);

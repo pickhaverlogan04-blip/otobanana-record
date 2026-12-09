@@ -18,7 +18,7 @@ const CFG_PATH = path.join(__dirname, 'streamers.json');
 // 把当前清单写回仓库里的 streamers.json，保证录满移除/配额递减不会因重启丢失
 async function saveConfig() {
   try {
-    const body = JSON.stringify({ _comment: '主播清单配置。改这个文件即可增删录制任务。', _listMessageId: listMessageId, _tagMessageId: tagMessageId, longTerm: STREAMERS, temp: TEMP_STREAMERS }, null, 2);
+    const body = JSON.stringify({ _comment: '主播清单配置。改这个文件即可增删录制任务。', _listMessageId: listMessageId, _tagMessageId: tagMessageId, hiddenTags: hiddenTags, longTerm: STREAMERS, temp: TEMP_STREAMERS }, null, 2);
     const url = `https://api.github.com/repos/${REPO}/contents/streamers.json`;
     const headers = { Authorization: `Bearer ${TOKEN}`, Accept: 'application/vnd.github+json', 'Content-Type': 'application/json', 'User-Agent': 'watchdog' };
     const cur = await fetchWithTimeout(url, { headers });
@@ -201,6 +201,7 @@ let currentLive = {}; // 每轮更新的「谁在播」快照
 
 // 置顶「标签规则」：规则 + 每位主播的可点标签（按 A-Z 排序，随任务列表自动更新）
 let tagMessageId = (CFG && CFG._tagMessageId) || 0;
+let hiddenTags = (CFG && CFG.hiddenTags) || []; // 手动隐藏的标签
 function buildTagPayload() {
   const all = [...STREAMERS, ...TEMP_STREAMERS];
   const seen = new Set();
@@ -208,6 +209,7 @@ function buildTagPayload() {
   for (const s of all) {
     const tag = String(s.tag || s.name || '').trim();
     if (!tag) continue;
+    if (hiddenTags.some((h) => h === tag || h === String(s.name))) continue;
     if (seen.has(tag)) continue;
     seen.add(tag);
     rows.push({ tag, name: s.name });
@@ -794,6 +796,22 @@ async function checkBotCommands(longPoll) {
         await cleanUp();
         await renderTagList();
         await tgReply('✅ 已刷新标签');
+        continue;
+      }
+      // 手动隐藏某个主播的标签（视频删了、不想再显示时用）
+      const hideMatch = text.match(/^(?:删除标签|隐藏标签|删标签)\s+(.+)$/);
+      if (hideMatch) {
+        const who = hideMatch[1].trim();
+        hiddenTags.push(who);
+        try {
+          const p2 = CFG_PATH;
+          const cur = JSON.parse(fs.readFileSync(p2, 'utf8'));
+          cur.hiddenTags = hiddenTags;
+          fs.writeFileSync(p2, JSON.stringify(cur, null, 2));
+        } catch (e) {}
+        await renderTagList();
+        await cleanUp();
+        await tgReply('✅ 已从标签表移除：' + who);
         continue;
       }
       // 自然语言：带链接或 uid 就加任务

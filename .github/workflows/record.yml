@@ -255,15 +255,21 @@ jobs:
             fi
           fi
           if [ -n "$AUDIO" ] && [ -s out/screen.webm ]; then
-            # 录屏从浏览器创建就开始录，音频要等入场后才开始，两者差十几秒
-            # 不裁剪视频，只把音频延后 offset，两轨在时间轴上对齐（保留完整画面）
+            # 录屏从浏览器创建就开始，前十几秒是空白加载画面（音频那时还没开始）
+            # 直接裁掉这段：画面从直播间开始，音频从 0 开始，两者天然对齐
             OFFSET_MS=0
             if [ -s out/audio_offset.txt ]; then OFFSET_MS=$(cat out/audio_offset.txt); fi
             OFFSET_S=$(awk -v ms="$OFFSET_MS" 'BEGIN{ if (ms+0 > 0) printf "%.3f", ms/1000; else printf "0" }')
-            echo "merge: keep full video, delay audio by $OFFSET_S s (offset ${OFFSET_MS}ms)"
-            ffmpeg -y -i out/screen.webm -itsoffset "$OFFSET_S" -i "$AUDIO" \
+            echo "merge: trim ${OFFSET_S}s of blank head (offset ${OFFSET_MS}ms)"
+            ffmpeg -y -ss "$OFFSET_S" -i out/screen.webm -i "$AUDIO" \
               -map 0:v:0 -map 1:a:0 -c:v libx264 -preset veryfast -crf 26 -pix_fmt yuv420p \
               -c:a aac -b:a 256k -ar 48000 -shortest "out/recording_with_chat.mp4" || true
+            if [ ! -s out/recording_with_chat.mp4 ] && [ "$OFFSET_S" != "0" ]; then
+              echo "retry merge without trim"
+              ffmpeg -y -i out/screen.webm -i "$AUDIO" \
+                -map 0:v:0 -map 1:a:0 -c:v libx264 -preset veryfast -crf 26 -pix_fmt yuv420p \
+                -c:a aac -b:a 256k -ar 48000 -shortest "out/recording_with_chat.mp4" || true
+            fi
           fi
           if [ -n "$AUDIO" ] && [ ! -s out/recording_with_chat.mp4 ]; then
             curl -sL --max-time 30 "$AVATAR" -o out/cover.png || true
@@ -351,11 +357,16 @@ jobs:
 
           CAP="#${NAME} | ${TITLE_CN} | ${DATE}"
 
-          # 封面：取视频中间帧
+          # 封面：取视频正中间那一帧（-ss 放在 -i 之后做精确定位，避免关键帧偏差）
           THUMB=/tmp/thumb.jpg
           MID=$((DUR / 2))
-          ffmpeg -y -hide_banner -loglevel error -ss "$MID" -i "$FILE" -frames:v 1 -vf "scale=320:320:force_original_aspect_ratio=decrease" -q:v 3 "$THUMB" 2>&1 | head -2 || true
-          if [ -s "$THUMB" ]; then echo "thumb ok: $(stat -c%s "$THUMB") bytes"; else echo "::warning::thumb not created"; fi
+          echo "thumb: duration=${DUR}s pick=${MID}s"
+          ffmpeg -y -hide_banner -loglevel error -i "$FILE" -ss "$MID" -frames:v 1 -vf "scale=320:320:force_original_aspect_ratio=decrease" -q:v 3 "$THUMB" 2>&1 | head -3 || true
+          if [ ! -s "$THUMB" ] && [ "$MID" -gt 0 ]; then
+            echo "retry thumb at 1/3"
+            ffmpeg -y -hide_banner -loglevel error -i "$FILE" -ss $((DUR / 3)) -frames:v 1 -vf "scale=320:320:force_original_aspect_ratio=decrease" -q:v 3 "$THUMB" 2>&1 | head -3 || true
+          fi
+          if [ -s "$THUMB" ]; then echo "thumb ok: $(stat -c%s "$THUMB") bytes at ${MID}s"; else echo "::warning::thumb not created"; fi
 
           mkdir -p /tmp/tgdata && chmod 777 /tmp/tgdata
           docker run -d --name tgapi -p 8081:8081 \

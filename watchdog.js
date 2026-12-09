@@ -515,8 +515,10 @@ async function checkBotCommands() {
           if (!isNext && !curLive) {
             // 本场没在播，就等下一场（不加 ignore）
           }
-          saveConfig().catch((e) => console.log('saveConfig bg err', e.message));
+          await saveConfig();
           uiView = 'list';
+          // 加完任务立刻刷新清单，别等下一轮
+          try { await renderList(); } catch (e) { console.log('renderList after now/next err', e.message); }
           const msg = isNext
             ? `✅ ${nname}：跳过当前${curLive ? '这场' : '（没在播）'}，下一场开始录`
             : `✅ ${nname}：${curLive ? '现在这场' : '下一场'}开始录`;

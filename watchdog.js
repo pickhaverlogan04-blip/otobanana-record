@@ -750,9 +750,9 @@ async function dispatch(workflow, inputs) {
     // 每轮都打心跳（便于排查"是不是卡住了"）
     lastBeat = Date.now();
     console.log('round', rounds, 'ok=' + roundOk, 'at', new Date().toISOString());
-    // 自动刷新已关闭：只在任务变化时由 saveConfig 后触发，避免异常时反复新建消息
+    // 每轮刷新置顶清单（正在录制/剩余场次要跟着变；防重发逻辑已在 renderList 里）
     try {
-      // await renderList();
+      await renderList();
     } catch (e) {
       console.log('periodic renderList err', e.message);
     }

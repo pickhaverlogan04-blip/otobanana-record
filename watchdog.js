@@ -370,25 +370,30 @@ async function renderList(force) {
   const body = { chat_id: TG_CHAT_ID, text: payload.text, parse_mode: 'HTML', reply_markup: payload.reply_markup, disable_web_page_preview: true };
   // 已有清单消息时：只就地编辑，失败就跳过（绝不新发，避免群里出现多条清单）
   if (listMessageId) {
-    try {
-      const r = await fetchWithTimeout(`https://api.telegram.org/bot${TG}/editMessageText`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...body, message_id: listMessageId }),
-      });
-      const j = await r.json();
-      if (j.ok) return;
-      if (/message is not modified/i.test(j.description || '')) return;
-      console.log('edit list failed:', j.description);
-      // 只有"消息不存在/被删"才允许重建；其它错误要告诉用户
-      if (!/not found|message to edit/i.test(j.description || '')) {
-        try { await sendTemp(TG_CHAT_ID, '⚠️ 清单编辑失败: ' + String(j.description || '').slice(0, 120), 8000); } catch (e2) {}
-        return;
+    let lastDesc = '';
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      try {
+        const r = await fetchWithTimeout(`https://api.telegram.org/bot${TG}/editMessageText`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ...body, message_id: listMessageId }),
+        });
+        const j = await r.json();
+        if (j.ok) return;
+        if (/message is not modified/i.test(j.description || '')) return;
+        lastDesc = j.description || '';
+        console.log(`edit list failed (attempt ${attempt}):`, lastDesc);
+        // 只有"消息不存在/被删"才允许重建；其它错误重试
+        if (/not found|message to edit/i.test(lastDesc)) break;
+        await sleep(1500 * attempt);
+      } catch (e) {
+        lastDesc = String(e.message || e);
+        console.log(`edit list err (attempt ${attempt}):`, lastDesc);
+        await sleep(1500 * attempt);
       }
-    } catch (e) {
-      console.log('edit list err', e.message);
-      // 刷新失败要让用户看得见，而不是静默
-      try { await sendTemp(TG_CHAT_ID, '⚠️ 清单刷新失败: ' + String(e.message || e).slice(0, 120), 8000); } catch (e2) {}
+    }
+    if (!/not found|message to edit/i.test(lastDesc)) {
+      try { await sendTemp(TG_CHAT_ID, '⚠️ 清单刷新失败: ' + lastDesc.slice(0, 100), 8000); } catch (e2) {}
       return;
     }
   }

@@ -219,7 +219,8 @@ async function renderList(force) {
   if (!TG) return;
   const payload = buildListPayload();
   const body = { chat_id: TG_CHAT_ID, text: payload.text, parse_mode: 'HTML', reply_markup: payload.reply_markup, disable_web_page_preview: true };
-  if (listMessageId && !force) {
+  // 已有清单消息时：只就地编辑，失败就跳过（绝不新发，避免群里出现多条清单）
+  if (listMessageId) {
     try {
       const r = await fetchWithTimeout(`https://api.telegram.org/bot${TG}/editMessageText`, {
         method: 'POST',
@@ -228,9 +229,13 @@ async function renderList(force) {
       });
       const j = await r.json();
       if (j.ok) return;
+      if (/message is not modified/i.test(j.description || '')) return;
       console.log('edit list failed:', j.description);
+      // 只有"消息不存在/被删"才允许重建
+      if (!/not found|message to edit/i.test(j.description || '')) return;
     } catch (e) {
       console.log('edit list err', e.message);
+      return;
     }
   }
   try {

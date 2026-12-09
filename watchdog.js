@@ -300,17 +300,29 @@ async function checkBotCommands() {
           try { await fetch(`https://api.telegram.org/bot${TG}/deleteMessage`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ chat_id: replyChat, message_id: cqMessageId }) }); } catch (e) {}
         };
         if (action0 === 'manage') {
-          const mp = buildManagePayload();
           try {
+            const mp = buildManagePayload();
+            console.log('[bot] manage payload built, rows=' + mp.reply_markup.inline_keyboard.length);
             const r = await fetch(`https://api.telegram.org/bot${TG}/editMessageText`, {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({ chat_id: replyChat || TG_CHAT_ID, message_id: cqMessageId, text: mp.text, parse_mode: 'HTML', reply_markup: mp.reply_markup }),
             });
             const j = await r.json();
-            if (!j.ok) console.log('edit manage failed:', j.description);
-          } catch (e) { console.log('edit manage err', e.message); }
-          await answerCallback(cq.id, '选编号删除');
+            console.log('[bot] edit manage ok=' + j.ok + ' ' + (j.description || ''));
+            if (!j.ok) {
+              const r2 = await fetch(`https://api.telegram.org/bot${TG}/sendMessage`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ chat_id: replyChat || TG_CHAT_ID, text: mp.text, parse_mode: 'HTML', reply_markup: mp.reply_markup }),
+              });
+              const j2 = await r2.json();
+              console.log('[bot] manage fallback send ok=' + j2.ok + ' ' + (j2.description || ''));
+            }
+          } catch (e) {
+            console.log('[bot] manage err:', e.message);
+          }
+          await answerCallback(cq.id, '管理');
           continue;
         }
         if (action0 === 'delask') {

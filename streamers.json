@@ -69,7 +69,18 @@
       "name": "♡まゆ♡",
       "useAlt": "1",
       "flexible": true,
-      "remainStreams": 2
+      "remainStreams": 1,
+      "assignedAlt": "2"
+    },
+    {
+      "uid": "a43edf43-4147-42cf-8199-7268cde62bec",
+      "name": "🥂ゆうな",
+      "useAlt": "1",
+      "flexible": true,
+      "remainStreams": 1,
+      "ignoreIds": [
+        "a0571338-be53-4a5e-9c58-96fb91c4fe4b"
+      ]
     }
   ]
 }

@@ -159,6 +159,7 @@ jobs:
           LIVE_ID: ${{ needs.check.outputs.live_id }}
           OTO_COOKIES: ${{ secrets.OTO_COOKIES }}
           OTO_COOKIES_ALT: ${{ secrets.OTO_COOKIES_ALT }}
+          OTO_COOKIES_ALT2: ${{ secrets.OTO_COOKIES_ALT2 }}
           GH_PAT: ${{ secrets.GH_PAT }}
           USE_ALT: ${{ github.event.inputs.use_alt }}
           STREAMER_UID: ${{ needs.check.outputs.streamer_uid }}
@@ -179,8 +180,13 @@ jobs:
           (parec -d vsink.monitor --format=s16le --rate=48000 --channels=2 --file-format=raw > out/audio.pcm 2> out/parec.err) &
           PAREC_PID=$!
           echo "parec pid=$PAREC_PID"
-          # 按主播分配账号，避免两个录制同时用同一账号互踢
-          if ( [ "$STREAMER_UID" = "8a1bb465-3212-4041-b051-47df7b553a8f" ] || [ "${USE_ALT:-0}" = "1" ] ) && [ -n "${OTO_COOKIES_ALT:-}" ]; then
+          # 按主播分配账号（三个号），避免两个录制同时用同一账号互踢
+          # USE_ALT: 0=主号  1=ALT  2=ALT2
+          if [ "${USE_ALT:-0}" = "2" ] && [ -n "${OTO_COOKIES_ALT2:-}" ]; then
+            export OTO_COOKIES="$OTO_COOKIES_ALT2"
+            export USING_ALT="2"
+            echo "using ALT2 account"
+          elif ( [ "$STREAMER_UID" = "8a1bb465-3212-4041-b051-47df7b553a8f" ] || [ "${USE_ALT:-0}" = "1" ] ) && [ -n "${OTO_COOKIES_ALT:-}" ]; then
             export OTO_COOKIES="$OTO_COOKIES_ALT"
             export USING_ALT="1"
             echo "using ALT account"

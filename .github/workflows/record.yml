@@ -360,21 +360,27 @@ jobs:
           echo "title (raw): [$TITLE_CN]"
 
           # 标签要可点：Telegram hashtag 只认字母/数字/下划线，emoji 会让标签失效
-          # 所以每个主播都在这里指定纯文字标签（不依赖自动去 emoji，避免带前缀 emoji 的也算错）
-          case "$(echo "$WHO" | cut -c1-8)" in
-            8a1bb465) TAG="かも" ;;
-            a28c1be1) TAG="のん" ;;
-            a03b9c27) TAG="しゅの" ;;
-            dbe9d5aa) TAG="黑猫" ;;
-            a43edf43) TAG="ゆうな" ;;
-            92df3c9d) TAG="喘にゃんこ" ;;
-            53928009) TAG="ろーたーちゃん" ;;
-            9ac58961) TAG="まお" ;;
-            a19005bb) TAG="xxx" ;;
-            a18ac989) TAG="ろむ" ;;
-            7b3efd4b) TAG="小奈" ;;
-          esac
-          # 没匹配到的（新主播）自动去 emoji 兜底，再不行用 username
+          # 标签统一从仓库里的 streamers.json 读（每个主播有 tag 字段，加新主播时自动生成）
+          TAG=""
+          if [ -f streamers.json ]; then
+            TAG=$(jq -r --arg u "$WHO" '[(.longTerm[]?, .temp[]?) | select(.uid == $u)][0].tag // empty' streamers.json 2>/dev/null || true)
+          fi
+          # 配置里没有（比如刚加还没同步）就现场生成：固定映射 → 名字去 emoji → username
+          if [ -z "$TAG" ]; then
+            case "$(echo "$WHO" | cut -c1-8)" in
+              8a1bb465) TAG="かも" ;;
+              a28c1be1) TAG="のん" ;;
+              a03b9c27) TAG="しゅの" ;;
+              dbe9d5aa) TAG="黑猫" ;;
+              a43edf43) TAG="ゆうな" ;;
+              92df3c9d) TAG="喘にゃんこ" ;;
+              53928009) TAG="ろーたーちゃん" ;;
+              9ac58961) TAG="まお" ;;
+              a19005bb) TAG="xxx" ;;
+              a18ac989) TAG="ろむ" ;;
+              7b3efd4b) TAG="小奈" ;;
+            esac
+          fi
           if [ -z "$TAG" ]; then
             TAG=$(printf '%s' "$NAME" | perl -CS -pe 's/[^\p{L}\p{N}_]//g' | head -c 40)
           fi

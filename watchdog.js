@@ -155,8 +155,45 @@ async function answerCallback(id, text) {
     });
   } catch (e) {}
 }
+// ===== 临时消息工具：除清单外，所有提示/面板用完都自删 =====
+async function tgDelete(chatId, msgId) {
+  if (!TG || !msgId) return;
+  try {
+    await fetchWithTimeout(`https://api.telegram.org/bot${TG}/deleteMessage`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ chat_id: chatId, message_id: msgId }),
+    });
+  } catch (e) {}
+}
+
+async function sendTemp(chatId, text, delayMs) {
+  if (!TG) return;
+  try {
+    const r = await fetchWithTimeout(`https://api.telegram.org/bot${TG}/sendMessage`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ chat_id: chatId, text, parse_mode: 'HTML', disable_web_page_preview: true }),
+    });
+    const j = await r.json();
+    if (j.ok) setTimeout(() => { tgDelete(chatId, j.result.message_id); }, delayMs || 5000);
+  } catch (e) {}
+}
+
+async function editThenDelete(chatId, msgId, text, delayMs) {
+  if (!TG || !msgId) return;
+  try {
+    await fetchWithTimeout(`https://api.telegram.org/bot${TG}/editMessageText`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ chat_id: chatId, message_id: msgId, text, parse_mode: 'HTML' }),
+    });
+  } catch (e) {}
+  setTimeout(() => { tgDelete(chatId, msgId); }, delayMs || 4000);
+}
 // ===== 置顶清单：始终用同一条消息，内容变化时就地编辑，不重发 =====
 let listMessageId = (CFG && CFG._listMessageId) || 0;
+let uiView = 'list'; // list=清单页 / manage=管理页；非 list 时清单刷新要停手
 let currentLive = {}; // 每轮更新的「谁在播」快照
 
 function buildListPayload() {
@@ -189,7 +226,7 @@ function buildListPayload() {
   lines.push('');
   // 临时（剩余场次多的在前）
   const temps = [...TEMP_STREAMERS].sort((a, b) => (b.remainStreams || 0) - (a.remainStreams || 0));
-  lines.push(`<b>⏱ 临时 ${temps.length}</b>`);
+  lines.push(`<b>⏰ 临时 ${temps.length}</b>`);
   if (!temps.length) lines.push('  —');
   for (const s of temps) {
     idx++;
@@ -217,6 +254,8 @@ function buildManagePayload() {
 
 async function renderList(force) {
   if (!TG) return;
+  // 停在管理页时不刷新清单，否则会把管理页顶掉（Withny 那边的 ui.view 机制）
+  if (uiView !== 'list' && !force) return;
   const payload = buildListPayload();
   const body = { chat_id: TG_CHAT_ID, text: payload.text, parse_mode: 'HTML', reply_markup: payload.reply_markup, disable_web_page_preview: true };
   // 已有清单消息时：只就地编辑，失败就跳过（绝不新发，避免群里出现多条清单）
@@ -309,6 +348,7 @@ async function checkBotCommands() {
           try { await fetchWithTimeout(`https://api.telegram.org/bot${TG}/deleteMessage`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ chat_id: replyChat, message_id: cqMessageId }) }); } catch (e) {}
         };
         if (action0 === 'manage') {
+          uiView = 'manage';
           try {
             const mp = buildManagePayload();
             const targetChat = replyChat || TG_CHAT_ID;
@@ -423,6 +463,7 @@ async function checkBotCommands() {
           note = STREAMERS.length + TEMP_STREAMERS.length === before ? `${cname} 不在列表里` : `已删除 ${cname} 的全部任务`;
         }
         await saveConfig();
+        uiView = 'list';
         await answerCallback(cq.id, '完成');
         await tgReply('✅ ' + note);
           await renderList();

@@ -118,11 +118,44 @@ function listText(cfg) {
       continue;
     }
 
-    console.log('command:', text.slice(0, 80));
+    console.log('incoming:', text.slice(0, 100));
+    const cfg = loadCfg();
     const parts = text.split(/\s+/);
     const cmd = (parts[0] || '').replace(/@.*$/, '').toLowerCase();
     const arg = parts[1] || '';
-    const cfg = loadCfg();
+
+    // 自然语言识别：只要消息里带 otobanana 链接或 uid，就自动当添加任务处理
+    const autoUid = parseUid(text);
+    if (autoUid && !cmd.startsWith('/')) {
+      const isLong = /长期|一直|每次都|以后都|永久|一直录/.test(text);
+      const mNum = text.match(/(\d+)\s*场/);
+      const n = mNum ? Math.max(1, parseInt(mNum[1], 10)) : 1;
+      const name = await fetchName(autoUid);
+      if (isLong) {
+        if (cfg.longTerm.some((s) => s.uid === autoUid)) {
+          await reply(`已经在长期列表里了：${name}`);
+          continue;
+        }
+        cfg.longTerm.push({ uid: autoUid, name, useAlt: '0', flexible: true });
+        const st = await saveCfg(cfg, `feat: add long-term ${name}`);
+        const ws = await restartWatchdog();
+        await reply(`✅ 长期录制：${name}\n以后每场都录（保存=${st} 看门狗=${ws}）`);
+      } else {
+        const exist = cfg.temp.find((s) => s.uid === autoUid);
+        if (exist) {
+          exist.remainStreams += n;
+          const st = await saveCfg(cfg, `feat: topup ${name}`);
+          const ws = await restartWatchdog();
+          await reply(`✅ ${name} 的场次 +${n}，现在共 ${exist.remainStreams} 场（保存=${st} 看门狗=${ws}）`);
+        } else {
+          cfg.temp.push({ uid: autoUid, name, useAlt: '1', flexible: true, remainStreams: n });
+          const st = await saveCfg(cfg, `feat: add temp ${name} x${n}`);
+          const ws = await restartWatchdog();
+          await reply(`✅ 临时录制：${name}，录 ${n} 场后自动移除（保存=${st} 看门狗=${ws}）`);
+        }
+      }
+      continue;
+    }
 
     if (cmd === '/list') {
       await reply(listText(cfg));

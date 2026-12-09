@@ -78,6 +78,13 @@
       "flexible": true,
       "remainStreams": 2,
       "assignedAlt": "2"
+    },
+    {
+      "uid": "7b3efd4b-7a7f-4b7f-9eb6-d95bdaf55c77",
+      "name": "小奈",
+      "useAlt": "1",
+      "flexible": true,
+      "remainStreams": 2
     }
   ]
 }

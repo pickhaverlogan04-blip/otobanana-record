@@ -542,13 +542,39 @@ async function checkBotCommands() {
           continue;
         }
         if (data === 'refresh') {
-          // 就地编辑被点的那条消息，不额外生成新消息
+          // 真刷新：先重新查一遍"谁在播"，别用上一轮的旧快照
+          try {
+            const allR = [...STREAMERS, ...TEMP_STREAMERS];
+            const fres = await Promise.all(
+              allR.map(async (s) => {
+                try {
+                  const rr = await fetchWithTimeout(`https://otobanana.com/api/livestreams?streamerId=${s.uid}`, { headers: { Accept: 'application/json' } }, 10000);
+                  const jj = await rr.json();
+                  return { uid: s.uid, live: (jj.items || []).find((x) => x.status === 'live') || null };
+                } catch (e) {
+                  return { uid: s.uid, live: null, err: true };
+                }
+              })
+            );
+            const next = {};
+            for (const f of fres) {
+              if (f.err) continue; // 查询失败的保留旧值，别把正在录的抹掉
+              next[f.uid] = f.live;
+            }
+            currentLive = { ...currentLive, ...next };
+            await refreshRecentUploads();
+          } catch (e) {
+            console.log('refresh snapshot err', e.message);
+          }
+          uiView = 'list';
+          // 就地编辑置顶那条清单（不是被点的按钮消息）
           const lp = buildListPayload();
+          const targetId = listMessageId || cqMessageId;
           try {
             const r = await fetchWithTimeout(`https://api.telegram.org/bot${TG}/editMessageText`, {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ chat_id: replyChat || TG_CHAT_ID, message_id: cqMessageId, text: lp.text, parse_mode: 'HTML', reply_markup: lp.reply_markup, disable_web_page_preview: true }),
+              body: JSON.stringify({ chat_id: replyChat || TG_CHAT_ID, message_id: targetId, text: lp.text, parse_mode: 'HTML', reply_markup: lp.reply_markup, disable_web_page_preview: true }),
             });
             const j = await r.json();
             if (!j.ok && !/not modified/i.test(j.description || '')) {

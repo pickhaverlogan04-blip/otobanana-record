@@ -363,6 +363,12 @@ jobs:
           # 所以标签用纯文字（名字去 emoji 只留文字；全是 emoji 就退回用 username），
           # 原来的名字（含 emoji）保留在标签后面做展示
           TAG=$(printf '%s' "$NAME" | perl -CS -pe 's/[^\p{L}\p{N}_]//g' | head -c 40)
+          # 名字全是 emoji 的主播用固定可点标签名
+          case "$(echo "$WHO" | cut -c1-8)" in
+            8a1bb465) TAG="かも" ;;
+            a28c1be1) TAG="のん" ;;
+            a03b9c27) TAG="しゅの" ;;
+          esac
           if [ -z "$TAG" ]; then TAG="${SUN:-live}"; fi
           echo "tag: [$TAG] (from name [$NAME] username [$SUN])"
           CAP="#${TAG} ${NAME} | ${TITLE_CN} | ${DATE}"

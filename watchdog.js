@@ -196,6 +196,33 @@ let listMessageId = (CFG && CFG._listMessageId) || 0;
 let uiView = 'list'; // list=清单页 / manage=管理页；非 list 时清单刷新要停手
 let currentLive = {}; // 每轮更新的「谁在播」快照
 
+// 最近上传到群的录制（从 artifact 列表推断：artifact 名字里带 uid 前8位和 live_id）
+let recentUploads = [];
+async function refreshRecentUploads() {
+  try {
+    const r = await fetchWithTimeout(`https://api.github.com/repos/${REPO}/actions/artifacts?per_page=8`, {
+      headers: { Authorization: `Bearer ${TOKEN}`, Accept: 'application/vnd.github+json', 'User-Agent': 'watchdog' },
+    }, 15000);
+    const j = await r.json();
+    const all = [...STREAMERS, ...TEMP_STREAMERS];
+    const out = [];
+    for (const a of j.artifacts || []) {
+      const m = String(a.name || '').match(/^live-([0-9a-f]{8})-/i);
+      if (!m) continue;
+      const shortUid = m[1].toLowerCase();
+      const s = all.find((x) => String(x.uid).toLowerCase().startsWith(shortUid));
+      out.push({
+        name: s ? s.name : shortUid,
+        mb: Math.round((a.size_in_bytes || 0) / 1048576 * 10) / 10,
+        at: a.created_at,
+      });
+      if (out.length >= 3) break;
+    }
+    recentUploads = out;
+  } catch (e) {
+    console.log('recent uploads err', e.message);
+  }
+}
 function buildListPayload() {
   const lines = ['<b>📋 录制清单</b>', ''];
   let idx = 0;
@@ -231,6 +258,14 @@ function buildListPayload() {
   for (const s of temps) {
     idx++;
     lines.push(`  ${idx}. ${s.name} · 剩${s.remainStreams}场`);
+  }
+  // 最近上传到群的
+  if (recentUploads.length) {
+    lines.push('');
+    lines.push(`<b>📤 已上传 ${recentUploads.length}</b>`);
+    for (const u of recentUploads) {
+      lines.push(`  · ${u.name} · ${u.mb}MB`);
+    }
   }
   const rows = [[{ text: '⚙️ 管理', callback_data: 'manage' }, { text: '🔄 刷新', callback_data: 'refresh' }]];
   return { text: lines.join('\n'), reply_markup: { inline_keyboard: rows } };
@@ -750,6 +785,7 @@ async function dispatch(workflow, inputs) {
     // 每轮都打心跳（便于排查"是不是卡住了"）
     lastBeat = Date.now();
     console.log('round', rounds, 'ok=' + roundOk, 'at', new Date().toISOString());
+    if (rounds % 5 === 0 || recentUploads.length === 0) { await refreshRecentUploads(); }
     // 每轮刷新置顶清单（正在录制/剩余场次要跟着变；防重发逻辑已在 renderList 里）
     try {
       await renderList();

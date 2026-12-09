@@ -18,7 +18,7 @@ const CFG_PATH = path.join(__dirname, 'streamers.json');
 // 把当前清单写回仓库里的 streamers.json，保证录满移除/配额递减不会因重启丢失
 async function saveConfig() {
   try {
-    const body = JSON.stringify({ _comment: '主播清单配置。改这个文件即可增删录制任务。', _listMessageId: listMessageId, longTerm: STREAMERS, temp: TEMP_STREAMERS }, null, 2);
+    const body = JSON.stringify({ _comment: '主播清单配置。改这个文件即可增删录制任务。', _listMessageId: listMessageId, _tagMessageId: tagMessageId, longTerm: STREAMERS, temp: TEMP_STREAMERS }, null, 2);
     const url = `https://api.github.com/repos/${REPO}/contents/streamers.json`;
     const headers = { Authorization: `Bearer ${TOKEN}`, Accept: 'application/vnd.github+json', 'Content-Type': 'application/json', 'User-Agent': 'watchdog' };
     const cur = await fetchWithTimeout(url, { headers });

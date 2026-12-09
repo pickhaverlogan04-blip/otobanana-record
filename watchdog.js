@@ -196,6 +196,73 @@ let listMessageId = (CFG && CFG._listMessageId) || 0;
 let uiView = 'list'; // list=清单页 / manage=管理页；非 list 时清单刷新要停手
 let currentLive = {}; // 每轮更新的「谁在播」快照
 
+// 置顶「标签规则」：规则 + 每位主播的可点标签（按 A-Z 排序，随任务列表自动更新）
+let tagMessageId = (CFG && CFG._tagMessageId) || 0;
+function buildTagPayload() {
+  const all = [...STREAMERS, ...TEMP_STREAMERS];
+  const seen = new Set();
+  const rows = [];
+  for (const s of all) {
+    const tag = String(s.tag || s.name || '').trim();
+    if (!tag) continue;
+    if (seen.has(tag)) continue;
+    seen.add(tag);
+    rows.push({ tag, name: s.name });
+  }
+  rows.sort((a, b) => String(a.tag).localeCompare(String(b.tag), 'ja'));
+  const lines = ['<b>📌 视频标签规则</b>', '', '文案格式：<code>#标签 主播名 | 标题 | 日期</code>', '', '<b>主播标签</b>'];
+  if (!rows.length) lines.push('  —');
+  for (const r of rows) {
+    lines.push(`  #${escapeHtml(r.tag)} ${escapeHtml(String(r.name) === String(r.tag) ? '' : r.name)}`.trimEnd());
+  }
+  return { text: lines.join('\n'), reply_markup: { inline_keyboard: [] } };
+}
+
+async function renderTagList() {
+  if (!TG) return;
+  const p = buildTagPayload();
+  const body = { chat_id: TG_CHAT_ID, text: p.text, parse_mode: 'HTML', disable_web_page_preview: true };
+  if (tagMessageId) {
+    try {
+      const r = await fetchWithTimeout(`https://api.telegram.org/bot${TG}/editMessageText`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...body, message_id: tagMessageId }),
+      });
+      const j = await r.json();
+      if (j.ok) return;
+      if (/message is not modified/i.test(j.description || '')) return;
+      if (!/not found|message to edit/i.test(j.description || '')) return;
+    } catch (e) {
+      return;
+    }
+  }
+  try {
+    const r2 = await fetchWithTimeout(`https://api.telegram.org/bot${TG}/sendMessage`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    const j2 = await r2.json();
+    if (j2.ok) {
+      tagMessageId = j2.result.message_id;
+      try {
+        await fetchWithTimeout(`https://api.telegram.org/bot${TG}/pinChatMessage`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ chat_id: TG_CHAT_ID, message_id: tagMessageId, disable_notification: true }),
+        });
+      } catch (e) {}
+      try {
+        const p2 = CFG_PATH;
+        const cur = JSON.parse(fs.readFileSync(p2, 'utf8'));
+        cur._tagMessageId = tagMessageId;
+        fs.writeFileSync(p2, JSON.stringify(cur, null, 2));
+        saveConfig().catch(() => {});
+      } catch (e) {}
+    }
+  } catch (e) {}
+}
 // 最近上传到群的录制（从 artifact 列表推断：artifact 名字里带 uid 前8位和 live_id）
 let recentUploads = [];
 async function refreshRecentUploads() {
@@ -226,6 +293,9 @@ async function refreshRecentUploads() {
   } catch (e) {
     console.log('recent uploads err', e.message);
   }
+}
+function escapeHtml(s) {
+  return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 function buildListPayload() {
   const lines = ['<b>📋 录制清单</b>', ''];
@@ -693,6 +763,7 @@ async function dispatch(workflow, inputs) {
   console.log('watchdog start', new Date().toISOString(), 'monitoring', STREAMERS.length);
   // 启动时把置顶清单刷出来（已有则就地编辑）
   try { await renderList(); } catch (e) { console.log('initial renderList err', e.message); }
+  try { await renderTagList(); } catch (e) { console.log('initial renderTagList err', e.message); }
 
   while (Date.now() - start < MAX_RUN_MS) {
     rounds++;
@@ -797,6 +868,7 @@ async function dispatch(workflow, inputs) {
     lastBeat = Date.now();
     console.log('round', rounds, 'ok=' + roundOk, 'at', new Date().toISOString());
     if (rounds % 5 === 0 || recentUploads.length === 0) { await refreshRecentUploads(); }
+    try { await renderTagList(); } catch (e) { console.log('renderTagList err', e.message); }
     // 每轮刷新置顶清单（正在录制/剩余场次要跟着变；防重发逻辑已在 renderList 里）
     try {
       await renderList();

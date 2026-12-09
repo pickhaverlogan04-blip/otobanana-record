@@ -289,6 +289,7 @@ async function checkBotCommands() {
       const cq = u.callback_query;
       if (cq) {
         const data = String(cq.data || '');
+        console.log("[bot] callback:", data);
         const seg0 = data.split('|');
         const action0 = seg0[0];
         const fromChat = (cq.message && cq.message.chat) || {};

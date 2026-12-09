@@ -5,18 +5,21 @@
     {
       "uid": "a28c1be1-bb11-43fc-935a-c6c85bbb40e7",
       "name": "のん",
-      "useAlt": "0"
+      "useAlt": "0",
+      "tag": "のん"
     },
     {
       "uid": "8a1bb465-3212-4041-b051-47df7b553a8f",
       "name": "かも",
-      "useAlt": "1"
+      "useAlt": "1",
+      "tag": "かも"
     },
     {
       "uid": "a03b9c27-e2a5-4032-a0ae-5f4eb82d6959",
       "name": "しゅの",
       "useAlt": "2",
-      "flexible": true
+      "flexible": true,
+      "tag": "しゅの"
     }
   ],
   "temp": [
@@ -25,21 +28,24 @@
       "name": "ろーたーちゃん",
       "useAlt": "0",
       "flexible": true,
-      "remainStreams": 1
+      "remainStreams": 1,
+      "tag": "ろーたーちゃん"
     },
     {
       "uid": "9ac58961-f225-4ca8-99e2-96149663f0de",
       "name": "まお",
       "useAlt": "0",
       "flexible": true,
-      "remainStreams": 1
+      "remainStreams": 1,
+      "tag": "まお"
     },
     {
       "uid": "a19005bb-918d-4d65-a0ad-efa3da0cfc44",
       "name": "xxx",
       "useAlt": "1",
       "flexible": true,
-      "remainStreams": 1
+      "remainStreams": 1,
+      "tag": "xxx"
     },
     {
       "uid": "dbe9d5aa-54b5-42b5-9cec-aa52220c9db4",
@@ -49,7 +55,8 @@
       "remainStreams": 1,
       "ignoreIds": [
         "607d419e-2454-4828-9f33-7a762aa8a0da"
-      ]
+      ],
+      "tag": "黑猫"
     },
     {
       "uid": "a43edf43-4147-42cf-8199-7268cde62bec",
@@ -59,7 +66,8 @@
       "remainStreams": 1,
       "ignoreIds": [
         "a0571338-be53-4a5e-9c58-96fb91c4fe4b"
-      ]
+      ],
+      "tag": "ゆうな"
     },
     {
       "uid": "92df3c9d-f3fb-48ea-b516-b82e32350bc2",
@@ -69,7 +77,8 @@
       "remainStreams": 1,
       "ignoreIds": [
         "1d463187-6b06-42e2-b148-79dc58c94227"
-      ]
+      ],
+      "tag": "喘にゃんこ"
     },
     {
       "uid": "a18ac989-401a-4c9b-8249-30b5e4b574ee",
@@ -77,14 +86,16 @@
       "useAlt": "1",
       "flexible": true,
       "remainStreams": 2,
-      "assignedAlt": "2"
+      "assignedAlt": "2",
+      "tag": "ろむ"
     },
     {
       "uid": "7b3efd4b-7a7f-4b7f-9eb6-d95bdaf55c77",
       "name": "小奈",
       "useAlt": "1",
       "flexible": true,
-      "remainStreams": 2
+      "remainStreams": 2,
+      "tag": "小奈"
     }
   ]
 }

@@ -87,13 +87,15 @@ function parseUidFrom(text) {
   return m ? m[0] : null;
 }
 
+let replyChat = null;
 async function tgReply(text) {
-  if (!TG || !TG_CHAT_ID) return;
+  const target = replyChat || TG_CHAT_ID;
+  if (!TG || !target) return;
   try {
     await fetch(`https://api.telegram.org/bot${TG}/sendMessage`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ chat_id: TG_CHAT_ID, text, parse_mode: 'HTML', disable_web_page_preview: true }),
+      body: JSON.stringify({ chat_id: target, text, parse_mode: 'HTML', disable_web_page_preview: true }),
     });
   } catch (e) {
     console.log('tgReply err', e.message);
@@ -126,7 +128,15 @@ async function checkBotCommands() {
     for (const u of j.result || []) {
       lastUpdateId = Math.max(lastUpdateId, u.update_id);
       const msg = u.message || {};
-      if (TG_CHAT_ID && String(msg.chat && msg.chat.id) !== TG_CHAT_ID) continue;
+      const chat0 = msg.chat || {};
+      const isPrivate = chat0.type === 'private';
+      const replyTo = isPrivate ? chat0.id : TG_CHAT_ID;
+      replyChat = replyTo;
+      const cleanUp = async () => {
+        if (isPrivate) return;
+        try { await fetch(`https://api.telegram.org/bot${TG}/deleteMessage`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ chat_id: chat0.id, message_id: msg.message_id }) }); } catch (e) {}
+      };
+      if (!isPrivate && TG_CHAT_ID && String(chat0.id) !== TG_CHAT_ID) continue;
       const text = (msg.text || '').trim();
       if (!text) continue;
       // 简单命令

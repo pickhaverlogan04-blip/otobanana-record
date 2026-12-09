@@ -1,0 +1,38 @@
+name: otobanana-artifact-cleanup
+
+# 防止 artifact 存储爆掉导致无法上传录制产物
+# GitHub 免费额度只有 500MB，这里每天清一次，只保留最近 N 个
+
+on:
+  schedule:
+    - cron: '0 4 * * *'
+  workflow_dispatch:
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Delete old artifacts
+        env:
+          GH_PAT: ${{ secrets.GH_PAT }}
+          KEEP: 6
+        run: |
+          set -uo pipefail
+          REPO="$GITHUB_REPOSITORY"
+          API="https://api.github.com/repos/$REPO/actions/artifacts?per_page=100"
+          RESP=$(curl -sf -H "Authorization: Bearer $GH_PAT" -H "Accept: application/vnd.github+json" "$API") || { echo "fetch failed"; exit 1; }
+          TOTAL=$(echo "$RESP" | jq '.total_count')
+          BYTES=$(echo "$RESP" | jq '[.artifacts[].size_in_bytes] | add // 0')
+          echo "artifacts=$TOTAL size=$((BYTES/1024/1024))MB keep=$KEEP"
+          # 按创建时间倒序，跳过最新的 KEEP 个，其余全删
+          echo "$RESP" | jq -r --argjson keep "$KEEP" '
+            [.artifacts[]] | sort_by(.created_at) | reverse | .[$keep:] | .[] | "\(.id) \(.size_in_bytes) \(.name)"
+          ' | while read -r ID SIZE NAME; do
+            [ -z "$ID" ] && continue
+            CODE=$(curl -s -o /dev/null -w "%{http_code}" -X DELETE \
+              -H "Authorization: Bearer $GH_PAT" \
+              "https://api.github.com/repos/$REPO/actions/artifacts/$ID")
+            echo "delete $ID ($((SIZE/1024/1024))MB) -> $CODE"
+          done
+          AFTER=$(curl -sf -H "Authorization: Bearer $GH_PAT" "$API" | jq '[.artifacts[].size_in_bytes] | add // 0')
+          echo "remaining=$((AFTER/1024/1024))MB"

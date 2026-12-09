@@ -190,7 +190,7 @@ function buildListPayload() {
     lines.push(`  ${idx}. ${s.name} · 剩${s.remainStreams}场`);
   }
   lines.push('');
-  lines.push('<i>点「管理」可删除任务</i>');
+  lines.push('<i>点「管理」可删除任务 · 自动刷新中</i>');
   const rows = [[{ text: '⚙️ 管理', callback_data: 'manage' }, { text: '🔄 刷新', callback_data: 'refresh' }]];
   return { text: lines.join('\n'), reply_markup: { inline_keyboard: rows } };
 }
@@ -554,6 +554,20 @@ async function dispatch(workflow, inputs) {
   const seen = new Set();
   let rounds = 0;
   let consecutiveFail = 0;
+
+  // bot 命令独立轮询：3 秒一次，点按钮立刻响应（不再跟 25 秒的开播检测共用节奏）
+  let botPolling = false;
+  setInterval(async () => {
+    if (botPolling) return;
+    botPolling = true;
+    try {
+      await checkBotCommands();
+    } catch (e) {
+      if (e && e.name !== 'TimeoutError') console.log('bot poll outer err', e.message);
+    } finally {
+      botPolling = false;
+    }
+  }, 3000);
   console.log('watchdog start', new Date().toISOString(), 'monitoring', STREAMERS.length);
   // 启动时把置顶清单刷出来（已有则就地编辑）
   try { await renderList(); } catch (e) { console.log('initial renderList err', e.message); }
@@ -562,8 +576,6 @@ async function dispatch(workflow, inputs) {
     rounds++;
     let roundOk = false;
 
-    // 每轮顺便看有没有人在群里发命令（延迟 <= 25 秒，远快于 cron）
-    await checkBotCommands();
 
     // 先查一遍所有主播的当前状态，用于"看情况分配账号"
     const liveMap = {};
@@ -652,6 +664,13 @@ async function dispatch(workflow, inputs) {
     // 每轮都打心跳（便于排查"是不是卡住了"）
     lastBeat = Date.now();
     console.log('round', rounds, 'ok=' + roundOk, 'at', new Date().toISOString());
+    // 每轮刷新置顶清单（正在录制/剩余场次会变化）
+    try {
+      await renderList();
+    } catch (e) {
+      console.log('periodic renderList err', e.message);
+    }
+
     await sleep(SLEEP);
   }
 

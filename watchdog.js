@@ -150,44 +150,66 @@ let listMessageId = (CFG && CFG._listMessageId) || 0;
 let currentLive = {}; // 每轮更新的「谁在播」快照
 
 function buildListPayload() {
-    const now0 = new Date();
-    const hhmm = String(now0.getHours()).padStart(2, '0') + ':' + String(now0.getMinutes()).padStart(2, '0');
-    const lines = ['<b>📋 录制清单</b>', `更新于 ${hhmm}`, ''];
-    const liveNow = [];
-    for (const s of [...STREAMERS, ...TEMP_STREAMERS]) {
-      const lv = currentLive[s.uid];
-      if (!lv) continue;
-      const t = String(lv.title || '').slice(0, 26);
-      const mins = lv.startedAt ? Math.max(0, Math.round((Date.now() - new Date(lv.startedAt).getTime()) / 60000)) : null;
-      liveNow.push(`  🔴 ${s.name}${mins !== null ? ` (${mins}分)` : ''} — ${t}`);
-    }
-    if (liveNow.length) {
-      lines.push(`<b>正在录制</b>（${liveNow.length} 个）`);
-      lines.push(...liveNow);
-      lines.push('');
-    }
-  lines.push('<b>长期录制</b>（每场都录）');
-  if (!STREAMERS.length) lines.push('  空');
-  STREAMERS.forEach((s) => lines.push(`  · ${s.name}`));
-  lines.push('');
-  lines.push('<b>临时录制</b>（录满自动移除）');
-  if (!TEMP_STREAMERS.length) lines.push('  空');
-  TEMP_STREAMERS.forEach((s) => lines.push(`  · ${s.name} — 还剩 ${s.remainStreams} 场`));
-  const rows = [];
-  const all = [
-    ...STREAMERS.map((s) => ({ ...s, kind: 'long' })),
-    ...TEMP_STREAMERS.map((s) => ({ ...s, kind: 'temp' })),
-  ];
-  for (let i = 0; i < all.length; i += 2) {
-    const row = [];
-    for (const s of all.slice(i, i + 2)) {
-      row.push({ text: '🗑 ' + String(s.name).slice(0, 14), callback_data: `delask|${s.uid}` });
-    }
-    rows.push(row);
+  const now0 = new Date();
+  const hhmm = String(now0.getHours()).padStart(2, '0') + ':' + String(now0.getMinutes()).padStart(2, '0');
+  const lines = ['<b>📋 录制清单</b>  <i>' + hhmm + '</i>', ''];
+  let idx = 0;
+  // 正在录制（按已录时长降序）
+  const liveNow = [];
+  for (const s of [...STREAMERS, ...TEMP_STREAMERS]) {
+    const lv = currentLive[s.uid];
+    if (!lv) continue;
+    const mins = lv.startedAt ? Math.max(0, Math.round((Date.now() - new Date(lv.startedAt).getTime()) / 60000)) : 0;
+    liveNow.push({ s, lv, mins });
   }
-  rows.push([{ text: '🔄 刷新', callback_data: 'refresh' }]);
+  liveNow.sort((a, b) => b.mins - a.mins);
+  if (liveNow.length) {
+    lines.push(`<b>🔴 正在录制 ${liveNow.length}</b>`);
+    for (const it of liveNow) {
+      idx++;
+      const t = String(it.lv.title || '').slice(0, 24);
+      lines.push(`  ${idx}. ${it.s.name} · ${it.mins}分 · ${t}`);
+    }
+    lines.push('');
+  }
+  // 长期（按名字排序）
+  const longs = [...STREAMERS].sort((a, b) => String(a.name).localeCompare(String(b.name), 'ja'));
+  lines.push(`<b>♾️ 长期录制 ${longs.length}</b>`);
+  if (!longs.length) lines.push('  —');
+  for (const s of longs) {
+    idx++;
+    lines.push(`  ${idx}. ${s.name}`);
+  }
+  lines.push('');
+  // 临时（剩余场次多的在前）
+  const temps = [...TEMP_STREAMERS].sort((a, b) => (b.remainStreams || 0) - (a.remainStreams || 0));
+  lines.push(`<b>⏱ 临时录制 ${temps.length}</b>`);
+  if (!temps.length) lines.push('  —');
+  for (const s of temps) {
+    idx++;
+    lines.push(`  ${idx}. ${s.name} · 剩${s.remainStreams}场`);
+  }
+  lines.push('');
+  lines.push('<i>点「管理」可删除任务</i>');
+  const rows = [[{ text: '⚙️ 管理', callback_data: 'manage' }, { text: '🔄 刷新', callback_data: 'refresh' }]];
   return { text: lines.join('\n'), reply_markup: { inline_keyboard: rows } };
 }
+
+function buildManagePayload() {
+  const lines = ['<b>⚙️ 管理任务</b>', '', '点编号对应的按钮可以删除：', ''];
+  const all = [];
+  let idx = 0;
+  for (const s of STREAMERS) { idx++; all.push({ ...s, kind: 'long', no: idx }); lines.push(`${idx}. ${s.name}　<code>长期</code>`); }
+  for (const s of TEMP_STREAMERS) { idx++; all.push({ ...s, kind: 'temp', no: idx }); lines.push(`${idx}. ${s.name}　<code>临时·剩${s.remainStreams}场</code>`); }
+  if (!all.length) lines.push('（当前没有任务）');
+  const rows = [];
+  for (let i = 0; i < all.length; i += 4) {
+    rows.push(all.slice(i, i + 4).map((s) => ({ text: String(s.no), callback_data: `delask|${s.uid}` })));
+  }
+  rows.push([{ text: '↩️ 返回清单', callback_data: 'refresh' }]);
+  return { text: lines.join('\n'), reply_markup: { inline_keyboard: rows } };
+}
+
 
 async function renderList(force) {
   if (!TG) return;
@@ -276,6 +298,18 @@ async function checkBotCommands() {
           if (!cqMessageId) return;
           try { await fetch(`https://api.telegram.org/bot${TG}/deleteMessage`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ chat_id: replyChat, message_id: cqMessageId }) }); } catch (e) {}
         };
+        if (action0 === 'manage') {
+          const mp = buildManagePayload();
+          try {
+            await fetch(`https://api.telegram.org/bot${TG}/sendMessage`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ chat_id: replyChat || TG_CHAT_ID, text: mp.text, parse_mode: 'HTML', reply_markup: mp.reply_markup }),
+            });
+          } catch (e) {}
+          await answerCallback(cq.id, '选编号删除');
+          continue;
+        }
         if (action0 === 'delask') {
           // 二次确认，避免清单里误点删除
           const cuid0 = seg0[1];

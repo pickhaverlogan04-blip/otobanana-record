@@ -40,6 +40,7 @@ jobs:
       title: ${{ steps.detect.outputs.title }}
       avatar: ${{ steps.detect.outputs.avatar }}
       streamer_name: ${{ steps.detect.outputs.streamer_name }}
+      streamer_username: ${{ steps.detect.outputs.streamer_username }}
       streamer_uid: ${{ steps.detect.outputs.streamer_uid }}
       short_id: ${{ steps.detect.outputs.short_id }}
     steps:
@@ -98,6 +99,7 @@ jobs:
             UJSON=$(curl -s --max-time 30 "https://otobanana.com/api/users/$FOUND_UID/")
             AVATAR=$(echo "$UJSON" | jq -r '.avatarUrl // empty')
             STREAMER_NAME=$(echo "$UJSON" | jq -r '.name // empty')
+            STREAMER_USERNAME=$(echo "$UJSON" | jq -r '.username // empty')
           fi
           SHORT=$(echo "$FOUND_UID" | cut -c1-8)
 
@@ -105,6 +107,7 @@ jobs:
           echo "title=$TITLE" >> $GITHUB_OUTPUT
           echo "avatar=$AVATAR" >> $GITHUB_OUTPUT
           echo "streamer_name=$STREAMER_NAME" >> $GITHUB_OUTPUT
+          echo "streamer_username=$STREAMER_USERNAME" >> $GITHUB_OUTPUT
           echo "streamer_uid=$FOUND_UID" >> $GITHUB_OUTPUT
           echo "short_id=$SHORT" >> $GITHUB_OUTPUT
           echo "detected live_id=$ID uid=$FOUND_UID name=[$STREAMER_NAME] title=[$TITLE]"
@@ -332,6 +335,7 @@ jobs:
           TG_CHAT: ${{ secrets.TG_CHAT_ID }}
           WHO: ${{ needs.check.outputs.short_id }}
           SNAME: ${{ needs.check.outputs.streamer_name }}
+          SUN: ${{ needs.check.outputs.streamer_username }}
           TITLE: ${{ needs.check.outputs.title }}
         run: |-
           set -euo pipefail
@@ -355,12 +359,13 @@ jobs:
           TITLE_CN="$RAW_TITLE"
           echo "title (raw): [$TITLE_CN]"
 
-          # Telegram 的话题标签只认字母/数字/下划线，emoji 会让标签点不动
-          # 这里把主播名的 emoji、空格、符号都去掉，只留文字
+          # 标签要可点：Telegram hashtag 只认字母/数字/下划线，emoji 会让标签失效
+          # 所以标签用纯文字（名字去 emoji 只留文字；全是 emoji 就退回用 username），
+          # 原来的名字（含 emoji）保留在标签后面做展示
           TAG=$(printf '%s' "$NAME" | perl -CS -pe 's/[^\p{L}\p{N}_]//g' | head -c 40)
-          if [ -z "$TAG" ]; then TAG="live"; fi
-          echo "tag: [$TAG] (from [$NAME])"
-          CAP="#${TAG} | ${TITLE_CN} | ${DATE}"
+          if [ -z "$TAG" ]; then TAG="${SUN:-live}"; fi
+          echo "tag: [$TAG] (from name [$NAME] username [$SUN])"
+          CAP="#${TAG} ${NAME} | ${TITLE_CN} | ${DATE}"
 
           # 封面：取视频正中间那一帧（-ss 放在 -i 之后做精确定位，避免关键帧偏差）
           THUMB=/tmp/thumb.jpg

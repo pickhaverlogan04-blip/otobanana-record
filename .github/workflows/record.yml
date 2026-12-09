@@ -27,7 +27,9 @@ on:
         default: '0'
 
 concurrency:
-  group: otobanana-record-${{ github.event.inputs.live_id || github.run_id }}
+  # 按"账号"互斥：同一个账号同一时刻只能跑一个录制任务（GitHub 层面保证，重启也不丢）
+  # 这样绝不会出现两个任务同时刷新同一个号的 refresh_token 把令牌链搞断
+  group: otobanana-acct-${{ github.event.inputs.use_alt || '0' }}
   cancel-in-progress: false
 
 jobs:

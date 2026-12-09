@@ -521,7 +521,8 @@ async function checkBotCommands(longPoll) {
             ex = { uid: nuid, name: nname, useAlt: '1', flexible: true, remainStreams: 1 };
             TEMP_STREAMERS.push(ex);
           } else {
-            ex.remainStreams = (ex.remainStreams || 0) + 1;
+            // "录本场"/"录下一场"都是只录 1 场，用覆盖而不是累加
+            ex.remainStreams = 1;
           }
           if (isNext && curLive) {
             // 跳过当前这场

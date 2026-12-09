@@ -33,14 +33,6 @@
       "tag": "ろーたーちゃん"
     },
     {
-      "uid": "9ac58961-f225-4ca8-99e2-96149663f0de",
-      "name": "まお",
-      "useAlt": "0",
-      "flexible": true,
-      "remainStreams": 1,
-      "tag": "まお"
-    },
-    {
       "uid": "a19005bb-918d-4d65-a0ad-efa3da0cfc44",
       "name": "xxx",
       "useAlt": "1",
@@ -111,7 +103,8 @@
       "name": "(♡)",
       "useAlt": "1",
       "flexible": true,
-      "remainStreams": 2
+      "remainStreams": 1,
+      "assignedAlt": "2"
     }
   ]
 }

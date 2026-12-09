@@ -81,6 +81,16 @@
       "ignoreIds": [
         "a0571338-be53-4a5e-9c58-96fb91c4fe4b"
       ]
+    },
+    {
+      "uid": "92df3c9d-f3fb-48ea-b516-b82e32350bc2",
+      "name": "𓏲𓎨ಇ喘にゃんこ",
+      "useAlt": "1",
+      "flexible": true,
+      "remainStreams": 1,
+      "ignoreIds": [
+        "1d463187-6b06-42e2-b148-79dc58c94227"
+      ]
     }
   ]
 }

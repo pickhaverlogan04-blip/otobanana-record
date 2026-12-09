@@ -136,7 +136,8 @@ async function stillLive() {
       );
       const sealed = sodium.crypto_box_seal(sodium.from_string(value), sodium.from_base64(pk.key, sodium.base64_variants.ORIGINAL));
       const b64 = sodium.to_base64(sealed, sodium.base64_variants.ORIGINAL);
-      const target = process.env.USING_ALT === '1' ? 'OTO_COOKIES_ALT' : 'OTO_COOKIES';
+      const ua = process.env.USING_ALT || '0';
+      const target = ua === '2' ? 'OTO_COOKIES_ALT2' : ua === '1' ? 'OTO_COOKIES_ALT' : 'OTO_COOKIES';
       const put = await fetch(`https://api.github.com/repos/${repo}/actions/secrets/${target}`, {
         method: 'PUT',
         headers: {

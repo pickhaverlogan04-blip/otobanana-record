@@ -526,6 +526,73 @@ async function checkBotCommands() {
           await answerCallback(cq.id, isNext ? '已设置下一场' : '已设置本场');
           continue;
         }
+        if (action0 === 'add') {
+          // 临时录制：add|uid|场次
+          const auid = seg0[1];
+          const an = Math.max(1, parseInt(seg0[2] || '1', 10) || 1);
+          if (!auid) { await answerCallback(cq.id, '参数丢失'); continue; }
+          let aname = auid.slice(0, 8);
+          try { aname = await fetchStreamerName(auid); } catch (e) {}
+          // 引用了当前在播场次就记录，避免重复派发同一场
+          let cur = null;
+          try {
+            const lr = await fetchWithTimeout(`https://otobanana.com/api/livestreams?streamerId=${auid}`, { headers: { Accept: 'application/json' } }, 10000);
+            const lj = await lr.json();
+            cur = (lj.items || []).find((x) => x.status === 'live') || null;
+          } catch (e) {}
+          let ex = TEMP_STREAMERS.find((s) => s.uid === auid);
+          if (!ex) {
+            ex = { uid: auid, name: aname, useAlt: '1', flexible: true, remainStreams: an };
+            TEMP_STREAMERS.push(ex);
+          } else {
+            ex.remainStreams = (ex.remainStreams || 0) + an;
+          }
+          await saveConfig();
+          uiView = 'list';
+          try { await renderList(); } catch (e) { console.log('renderList after add err', e.message); }
+          const amsg = `✅ 临时录制：${aname}，录 ${an} 场${cur ? '（含当前这场）' : ''}`;
+          try { await editThenDelete(replyChat || TG_CHAT_ID, cqMessageId, amsg, 3000); } catch (e) {}
+          await answerCallback(cq.id, '已添加 ' + an + ' 场');
+          continue;
+        }
+        if (action0 === 'long') {
+          const luid = seg0[1];
+          if (!luid) { await answerCallback(cq.id, '参数丢失'); continue; }
+          let lname = luid.slice(0, 8);
+          try { lname = await fetchStreamerName(luid); } catch (e) {}
+          if (!STREAMERS.find((s) => s.uid === luid)) {
+            STREAMERS.push({ uid: luid, name: lname, useAlt: '0' });
+          }
+          // 如果之前是临时任务，转长期时移除临时条目
+          TEMP_STREAMERS = TEMP_STREAMERS.filter((s) => s.uid !== luid);
+          await saveConfig();
+          uiView = 'list';
+          try { await renderList(); } catch (e) {}
+          try { await editThenDelete(replyChat || TG_CHAT_ID, cqMessageId, `✅ 长期录制：${lname}（每场都录）`, 3000); } catch (e) {}
+          await answerCallback(cq.id, '已设为长期');
+          continue;
+        }
+        if (action0 === 'del') {
+          const duid = seg0[1];
+          if (!duid) { await answerCallback(cq.id, '参数丢失'); continue; }
+          let dname = duid.slice(0, 8);
+          try { dname = await fetchStreamerName(duid); } catch (e) {}
+          const before = STREAMERS.length + TEMP_STREAMERS.length;
+          STREAMERS = STREAMERS.filter((s) => s.uid !== duid);
+          TEMP_STREAMERS = TEMP_STREAMERS.filter((s) => s.uid !== duid);
+          const removed = before - (STREAMERS.length + TEMP_STREAMERS.length);
+          await saveConfig();
+          uiView = 'list';
+          try { await renderList(); } catch (e) {}
+          try { await editThenDelete(replyChat || TG_CHAT_ID, cqMessageId, `🗑 已删除：${dname}（${removed} 个任务）`, 3000); } catch (e) {}
+          await answerCallback(cq.id, '已删除');
+          continue;
+        }
+        if (data === 'cancel') {
+          await answerCallback(cq.id, '已取消');
+          try { await dropMsg(); } catch (e) {}
+          continue;
+        }
         if (action0 === 'delask') {
           // 二次确认，避免清单里误点删除
           const cuid0 = seg0[1];

@@ -105,13 +105,6 @@
       "flexible": true,
       "remainStreams": 2,
       "assignedAlt": "2"
-    },
-    {
-      "uid": "9d227d33-7861-49f2-9cea-64763adeb24e",
-      "name": "みみ",
-      "useAlt": "1",
-      "flexible": true,
-      "remainStreams": 1
     }
   ]
 }

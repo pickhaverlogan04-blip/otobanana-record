@@ -147,9 +147,25 @@ async function answerCallback(id, text) {
 }
 // ===== 置顶清单：始终用同一条消息，内容变化时就地编辑，不重发 =====
 let listMessageId = (CFG && CFG._listMessageId) || 0;
+let currentLive = {}; // 每轮更新的「谁在播」快照
 
 function buildListPayload() {
-  const lines = ['<b>📋 录制清单</b>', ''];
+    const now0 = new Date();
+    const hhmm = String(now0.getHours()).padStart(2, '0') + ':' + String(now0.getMinutes()).padStart(2, '0');
+    const lines = ['<b>📋 录制清单</b>', `更新于 ${hhmm}`, ''];
+    const liveNow = [];
+    for (const s of [...STREAMERS, ...TEMP_STREAMERS]) {
+      const lv = currentLive[s.uid];
+      if (!lv) continue;
+      const t = String(lv.title || '').slice(0, 26);
+      const mins = lv.startedAt ? Math.max(0, Math.round((Date.now() - new Date(lv.startedAt).getTime()) / 60000)) : null;
+      liveNow.push(`  🔴 ${s.name}${mins !== null ? ` (${mins}分)` : ''} — ${t}`);
+    }
+    if (liveNow.length) {
+      lines.push(`<b>正在录制</b>（${liveNow.length} 个）`);
+      lines.push(...liveNow);
+      lines.push('');
+    }
   lines.push('<b>长期录制</b>（每场都录）');
   if (!STREAMERS.length) lines.push('  空');
   STREAMERS.forEach((s) => lines.push(`  · ${s.name}`));
@@ -486,6 +502,7 @@ async function dispatch(workflow, inputs) {
       if (res.err) continue;
       roundOk = true;
       liveMap[s.uid] = res.live || null;
+      currentLive = liveMap; // 供置顶清单显示"正在录制"
     }
 
     // 统计"账号当前被谁占用"：长期主播在播算占用，临时主播已派发的任务也算占用

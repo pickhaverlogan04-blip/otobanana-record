@@ -18,7 +18,7 @@ const CFG_PATH = path.join(__dirname, 'streamers.json');
 // 把当前清单写回仓库里的 streamers.json，保证录满移除/配额递减不会因重启丢失
 async function saveConfig() {
   try {
-    const body = JSON.stringify({ _comment: '主播清单配置。改这个文件即可增删录制任务。', longTerm: STREAMERS, temp: TEMP_STREAMERS }, null, 2);
+    const body = JSON.stringify({ _comment: '主播清单配置。改这个文件即可增删录制任务。', _listMessageId: listMessageId, longTerm: STREAMERS, temp: TEMP_STREAMERS }, null, 2);
     const url = `https://api.github.com/repos/${REPO}/contents/streamers.json`;
     const headers = { Authorization: `Bearer ${TOKEN}`, Accept: 'application/vnd.github+json', 'Content-Type': 'application/json', 'User-Agent': 'watchdog' };
     const cur = await fetch(url, { headers });
@@ -145,6 +145,83 @@ async function answerCallback(id, text) {
     });
   } catch (e) {}
 }
+// ===== 置顶清单：始终用同一条消息，内容变化时就地编辑，不重发 =====
+let listMessageId = (CFG && CFG._listMessageId) || 0;
+
+function buildListPayload() {
+  const lines = ['<b>📋 录制清单</b>', ''];
+  lines.push('<b>长期录制</b>（每场都录）');
+  if (!STREAMERS.length) lines.push('  空');
+  STREAMERS.forEach((s) => lines.push(`  · ${s.name}`));
+  lines.push('');
+  lines.push('<b>临时录制</b>（录满自动移除）');
+  if (!TEMP_STREAMERS.length) lines.push('  空');
+  TEMP_STREAMERS.forEach((s) => lines.push(`  · ${s.name} — 还剩 ${s.remainStreams} 场`));
+  const rows = [];
+  const all = [
+    ...STREAMERS.map((s) => ({ ...s, kind: 'long' })),
+    ...TEMP_STREAMERS.map((s) => ({ ...s, kind: 'temp' })),
+  ];
+  for (let i = 0; i < all.length; i += 2) {
+    const row = [];
+    for (const s of all.slice(i, i + 2)) {
+      row.push({ text: '🗑 ' + String(s.name).slice(0, 14), callback_data: `del|${s.uid}` });
+    }
+    rows.push(row);
+  }
+  rows.push([{ text: '🔄 刷新', callback_data: 'refresh' }]);
+  return { text: lines.join('\n'), reply_markup: { inline_keyboard: rows } };
+}
+
+async function renderList(force) {
+  if (!TG) return;
+  const payload = buildListPayload();
+  const body = { chat_id: TG_CHAT_ID, text: payload.text, parse_mode: 'HTML', reply_markup: payload.reply_markup, disable_web_page_preview: true };
+  if (listMessageId && !force) {
+    try {
+      const r = await fetch(`https://api.telegram.org/bot${TG}/editMessageText`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...body, message_id: listMessageId }),
+      });
+      const j = await r.json();
+      if (j.ok) return;
+      console.log('edit list failed:', j.description);
+    } catch (e) {
+      console.log('edit list err', e.message);
+    }
+  }
+  try {
+    const r2 = await fetch(`https://api.telegram.org/bot${TG}/sendMessage`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    const j2 = await r2.json();
+    if (j2.ok) {
+      listMessageId = j2.result.message_id;
+      try {
+        await fetch(`https://api.telegram.org/bot${TG}/pinChatMessage`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ chat_id: TG_CHAT_ID, message_id: listMessageId, disable_notification: true }),
+        });
+      } catch (e) {}
+      // 记录消息 id，重启后还能继续编辑同一条
+      try {
+        const p2 = CFG_PATH;
+        const cur = JSON.parse(fs.readFileSync(p2, 'utf8'));
+        cur._listMessageId = listMessageId;
+        fs.writeFileSync(p2, JSON.stringify(cur, null, 2));
+        await saveConfig();
+      } catch (e) {}
+    } else {
+      console.log('send list failed:', j2.description);
+    }
+  } catch (e) {
+    console.log('renderList err', e.message);
+  }
+}
 async function fetchStreamerName(uid) {
   try {
     const r = await fetch(`https://otobanana.com/api/livestreams?streamerId=${uid}`, { headers: { Accept: 'application/json' } });
@@ -181,6 +258,11 @@ async function checkBotCommands() {
           if (!cqMessageId) return;
           try { await fetch(`https://api.telegram.org/bot${TG}/deleteMessage`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ chat_id: replyChat, message_id: cqMessageId }) }); } catch (e) {}
         };
+        if (data === 'refresh') {
+          await renderList(true);
+          await answerCallback(cq.id, '已刷新');
+          continue;
+        }
         if (data === 'cancel') {
           await answerCallback(cq.id, '已取消');
           await dropMsg();
@@ -230,6 +312,7 @@ async function checkBotCommands() {
         await saveConfig();
         await answerCallback(cq.id, '完成');
         await tgReply('✅ ' + note);
+          await renderList();
         await dropMsg();
         continue;
       }

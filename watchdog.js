@@ -457,6 +457,9 @@ async function checkBotCommands(longPoll) {
         console.log("[bot] callback:", data);
         const seg0 = data.split('|');
         const action0 = seg0[0];
+        // 收到点击立刻发一条临时消息（3 秒自删），确认消息真的到了 bot
+        // 注意：不能用 answerCallback 两次，所以这里用消息而不是 toast
+        try { await sendTemp(replyChat || TG_CHAT_ID, '👀 收到点击：' + data.slice(0, 30), 3000); } catch (e) {}
         // 兜底：任何未识别的动作都立刻回一句，绝不静默跳过
         const KNOWN_ACTIONS = ['manage', 'now', 'next', 'add', 'long', 'del', 'delask', 'refresh', 'cancel'];
         if (!KNOWN_ACTIONS.includes(action0) && !KNOWN_ACTIONS.includes(data)) {

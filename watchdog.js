@@ -577,6 +577,32 @@ async function dispatch(workflow, inputs) {
       botPolling = false;
     }
   }, 3000);
+  // 单实例保护：新实例启动时若还有旧实例在跑，等它退出再干活
+  // （否则两个实例各建一条清单/各派发一次录制，群里会堆消息、账号会撞车）
+  const MY_RUN_ID = process.env.GITHUB_RUN_ID || '';
+  if (MY_RUN_ID) {
+    for (let w = 0; w < 30; w++) {
+      let others = [];
+      try {
+        const rr = await fetchWithTimeout(
+          `https://api.github.com/repos/${REPO}/actions/workflows/watchdog.yml/runs?per_page=10&status=in_progress`,
+          { headers: { Authorization: `Bearer ${TOKEN}`, Accept: 'application/vnd.github+json', 'User-Agent': 'watchdog' } },
+          15000
+        );
+        const jj = await rr.json();
+        others = (jj.workflow_runs || []).filter((r) => String(r.id) !== String(MY_RUN_ID));
+      } catch (e) {
+        console.log('instance check err', e.message);
+      }
+      if (!others.length) {
+        console.log('no other watchdog instance running, proceed');
+        break;
+      }
+      console.log(`waiting for ${others.length} old instance(s) to stop:`, others.map((r) => r.id).join(','));
+      await sleep(30000);
+    }
+  }
+
   console.log('watchdog start', new Date().toISOString(), 'monitoring', STREAMERS.length);
   // 启动时把置顶清单刷出来（已有则就地编辑）
   try { await renderList(); } catch (e) { console.log('initial renderList err', e.message); }

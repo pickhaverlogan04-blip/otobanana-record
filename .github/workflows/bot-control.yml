@@ -1,0 +1,32 @@
+name: otobanana-bot-control
+
+# 通过 Telegram 命令管理录制任务，不需要开电脑、不消耗对话
+# 用法（在「oto录播」群里发给 bot）：
+#   /add <主播链接或uid> [场次]     临时录 N 场（默认 1）
+#   /long <主播链接或uid>           加入长期录制
+#   /list                           查看当前清单
+#   /del <主播名或uid>              删除任务
+
+on:
+  schedule:
+    - cron: '*/3 * * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: otobanana-bot-control
+  cancel-in-progress: false
+
+jobs:
+  control:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Handle bot commands
+        env:
+          TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
+          TG_CHAT: ${{ secrets.TG_CHAT_ID }}
+          GH_PAT: ${{ secrets.GH_PAT }}
+        run: node bot-control.js

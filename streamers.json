@@ -104,5 +104,6 @@
       "flexible": true,
       "remainStreams": 3
     }
-  ]
+  ],
+  "_tagMessageId": 123
 }

@@ -360,16 +360,24 @@ jobs:
           echo "title (raw): [$TITLE_CN]"
 
           # 标签要可点：Telegram hashtag 只认字母/数字/下划线，emoji 会让标签失效
-          # 所以标签用纯文字（名字去 emoji 只留文字；全是 emoji 就退回用 username），
-          # 原来的名字（含 emoji）保留在标签后面做展示
-          TAG=$(printf '%s' "$NAME" | perl -CS -pe 's/[^\p{L}\p{N}_]//g' | head -c 40)
-          # 名字全是 emoji 的主播用固定可点标签名（后续新增纯 emoji 名主播也在这里加）
+          # 所以每个主播都在这里指定纯文字标签（不依赖自动去 emoji，避免带前缀 emoji 的也算错）
           case "$(echo "$WHO" | cut -c1-8)" in
             8a1bb465) TAG="かも" ;;
             a28c1be1) TAG="のん" ;;
             a03b9c27) TAG="しゅの" ;;
             dbe9d5aa) TAG="黑猫" ;;
+            a43edf43) TAG="ゆうな" ;;
+            92df3c9d) TAG="喘にゃんこ" ;;
+            53928009) TAG="ろーたーちゃん" ;;
+            9ac58961) TAG="まお" ;;
+            a19005bb) TAG="xxx" ;;
+            a18ac989) TAG="ろむ" ;;
+            7b3efd4b) TAG="小奈" ;;
           esac
+          # 没匹配到的（新主播）自动去 emoji 兜底，再不行用 username
+          if [ -z "$TAG" ]; then
+            TAG=$(printf '%s' "$NAME" | perl -CS -pe 's/[^\p{L}\p{N}_]//g' | head -c 40)
+          fi
           if [ -z "$TAG" ]; then TAG="${SUN:-live}"; fi
           echo "tag: [$TAG] (from name [$NAME] username [$SUN])"
           CAP="#${TAG} ${NAME} | ${TITLE_CN} | ${DATE}"

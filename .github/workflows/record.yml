@@ -312,7 +312,7 @@ jobs:
         with:
           name: live-${{ needs.check.outputs.short_id }}-${{ needs.check.outputs.live_id }}-${{ github.run_id }}
           path: out
-          retention-days: 7
+          retention-days: 30
           if-no-files-found: warn
 
       - name: Cleanup intermediates after artifact

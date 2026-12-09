@@ -612,15 +612,25 @@ async function dispatch(workflow, inputs) {
     let roundOk = false;
 
 
-    // 先查一遍所有主播的当前状态，用于"看情况分配账号"
+    // 先查一遍所有主播的当前状态（并发，避免串行拖慢主循环导致按钮响应卡顿）
     const liveMap = {};
-    for (const s of [...STREAMERS, ...TEMP_STREAMERS]) {
-      const res = await getLive(s.uid);
-      if (res.err) continue;
+    const allS = [...STREAMERS, ...TEMP_STREAMERS];
+    const results = await Promise.all(
+      allS.map(async (s) => {
+        try {
+          const res = await getLive(s.uid);
+          return { s, res };
+        } catch (e) {
+          return { s, res: { err: e.message } };
+        }
+      })
+    );
+    for (const { s, res } of results) {
+      if (!res || res.err) continue;
       roundOk = true;
       liveMap[s.uid] = res.live || null;
-      currentLive = liveMap; // 供置顶清单显示"正在录制"
     }
+    currentLive = liveMap; // 供置顶清单显示"正在录制"
 
     // 统计"账号当前被谁占用"：长期主播在播算占用，临时主播已派发的任务也算占用
     // 目标是任一时刻同一个账号只服务一个直播间，避免互踢

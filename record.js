@@ -70,6 +70,20 @@ async function stillLive() {
   });
 
   // access_token 只有 15 分钟，录制前先用 refresh_token 换新的
+  // 解析 JWT 的 exp，判断 access_token 是否还有效（有效期 900 秒）
+  function accessTokenExpMs() {
+    try {
+      const at = cookies.find((c) => c.name === 'access_token');
+      if (!at || !at.value) return 0;
+      const parts = String(at.value).split('.');
+      if (parts.length < 2) return 0;
+      const payload = JSON.parse(Buffer.from(parts[1].replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8'));
+      return (Number(payload.exp) || 0) * 1000;
+    } catch (e) {
+      return 0;
+    }
+  }
+
   async function refreshTokens() {
     const rt = cookies.find((c) => c.name === 'refresh_token');
     const dev = cookies.find((c) => c.name === 'device_id');
@@ -77,6 +91,15 @@ async function stillLive() {
       console.log('no refresh_token, skip refresh');
       return;
     }
+    // 关键：refresh_token 是一次性的，能不刷就不刷。
+    // access_token 还有 ≥3 分钟有效期时直接用（页面加载会自己续期，我们再刷只会互相消耗）
+    const expMs = accessTokenExpMs();
+    const leftSec = expMs ? Math.round((expMs - Date.now()) / 1000) : null;
+    if (leftSec !== null && leftSec > 180) {
+      console.log('access_token still valid for ' + leftSec + 's, skip refresh (save one-time token)');
+      return;
+    }
+    console.log('access_token exp in ' + (leftSec === null ? 'unknown' : leftSec + 's'), '- refreshing');
     try {
       const r = await fetch('https://otobanana.com/api/auth/refresh', {
         method: 'POST',

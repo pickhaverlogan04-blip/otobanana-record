@@ -80,6 +80,14 @@
       "remainStreams": 1,
       "assignedAlt": "2",
       "tag": "heart_chiiii"
+    },
+    {
+      "uid": "53928009-faca-498b-8539-fa2ba6da75b9",
+      "name": "ろーたーちゃん",
+      "tag": "ろーたーちゃん",
+      "useAlt": "1",
+      "flexible": true,
+      "remainStreams": 2
     }
   ]
 }

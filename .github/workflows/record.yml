@@ -263,7 +263,24 @@ jobs:
             OFFSET_MS=0
             if [ -s out/audio_offset.txt ]; then OFFSET_MS=$(cat out/audio_offset.txt); fi
             OFFSET_S=$(awk -v ms="$OFFSET_MS" 'BEGIN{ if (ms+0 > 0) printf "%.3f", ms/1000; else printf "0" }')
-            echo "merge: trim ${OFFSET_S}s of blank head (offset ${OFFSET_MS}ms)"
+            # 智能裁头：从入场时刻开始，逐帧看亮度，跳过白底「参加ルール」弹窗
+            # 弹窗是白底（亮度 >200），直播间画面明显更暗；连续 3 帧低于阈值才算真正开始
+            if [ "$OFFSET_MS" -gt 0 ] && [ -s out/screen.webm ]; then
+              PROBE_START=$(awk -v ms="$OFFSET_MS" 'BEGIN{ printf "%.2f", ms/1000 }')
+              echo "probe head from ${PROBE_START}s to find popup end"
+              LUMI=$(ffmpeg -hide_banner -ss "$PROBE_START" -i out/screen.webm -t 40 \
+                -vf "fps=2,signalstats,metadata=print:key=lavfi.signalstats.YAVG:file=-" \
+                -f null - 2>/dev/null | grep -o 'YAVG=[0-9.]*' | cut -d= -f2 | head -100)
+              GOOD=$(echo "$LUMI" | awk '{ if ($1+0 < 175) { c++; if (c >= 3) { print (NR-3)*0.5; exit } } else c=0 }')
+              if [ -n "$GOOD" ]; then
+                OFFSET_S=$(awk -v base="$PROBE_START" -v add="$GOOD" 'BEGIN{ printf "%.3f", base + add }')
+                echo "smart trim: popup ends after +${GOOD}s -> trim at ${OFFSET_S}s"
+              else
+                OFFSET_S=$(awk -v ms="$OFFSET_MS" 'BEGIN{ printf "%.3f", ms/1000 + 5 }')
+                echo "smart trim fallback: +5s -> ${OFFSET_S}s"
+              fi
+            fi
+            echo "merge: trim ${OFFSET_S}s of head"
             ffmpeg -y -ss "$OFFSET_S" -i out/screen.webm -i "$AUDIO" \
               -map 0:v:0 -map 1:a:0 -c:v libx264 -preset veryfast -crf 26 -pix_fmt yuv420p \
               -c:a aac -b:a 256k -ar 48000 -shortest "out/recording_with_chat.mp4" || true

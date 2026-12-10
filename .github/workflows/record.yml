@@ -268,9 +268,9 @@ jobs:
             if [ "$OFFSET_MS" -gt 0 ] && [ -s out/screen.webm ]; then
               PROBE_START=$(awk -v ms="$OFFSET_MS" 'BEGIN{ printf "%.2f", ms/1000 }')
               echo "probe head from ${PROBE_START}s to find popup end"
-              LUMI=$(ffmpeg -hide_banner -ss "$PROBE_START" -i out/screen.webm -t 40 \
+              LUMI=$(ffmpeg -hide_banner -ss "$PROBE_START" -i out/screen.webm -t 120 \
                 -vf "fps=2,signalstats,metadata=print:key=lavfi.signalstats.YAVG:file=-" \
-                -f null - 2>/dev/null | grep -o 'YAVG=[0-9.]*' | cut -d= -f2 | head -100)
+                -f null - 2>/dev/null | grep -o 'YAVG=[0-9.]*' | cut -d= -f2 | head -300)
               GOOD=$(echo "$LUMI" | awk '{ if ($1+0 < 175) { c++; if (c >= 3) { print (NR-3)*0.5; exit } } else c=0 }')
               if [ -n "$GOOD" ]; then
                 OFFSET_S=$(awk -v base="$PROBE_START" -v add="$GOOD" 'BEGIN{ printf "%.3f", base + add }')

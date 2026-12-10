@@ -60,6 +60,7 @@ async function stillLive() {
   // 记下浏览器创建时刻：Playwright 的 recordVideo 从这里就开始录了，
   // 而音频要等入场后才开始，两者时差必须记录下来，合成时裁掉视频头部
   const videoStartedAt = Date.now();
+  let enterAtLocal = 0; // Node 侧记录的入场时间（页面 __recState.enterAtMs 不可靠）
   const ctx = await browser.newContext({
     userAgent:
       'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
@@ -233,7 +234,7 @@ async function stillLive() {
       .catch(() => false);
     console.log('ENTER confirmed:', enterOk);
     // 入场成功后由 Node 侧自己记时间戳（页面里的 __recState.enterAtMs 有时拿不到）
-    const enterAtLocal = Date.now();
+    enterAtLocal = Date.now();
 
     if (!enterOk) {
       const clickRes = await Promise.race([

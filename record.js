@@ -496,7 +496,7 @@ async function stillLive() {
     // 再往后加 3 秒缓冲：点完入场后弹窗消失、画面真正渲染出来还需要时间，
     // 不加缓冲会录到白色的「参加ルール」弹窗（用户反馈"开头有空白"）
     const pivot = enterAtMs > 0 ? enterAtMs : audioStartedAt;
-    const RENDER_BUFFER_MS = 3000;
+    const RENDER_BUFFER_MS = 5000; // 入场后弹窗消失+画面渲染的缓冲，少了会录到白底弹窗
     const offsetMs = pivot > 0 ? Math.max(0, pivot - videoStartedAt + RENDER_BUFFER_MS) : 0;
     fs.writeFileSync(path.join(OUT, 'audio_offset.txt'), String(offsetMs), 'utf8');
     console.log('blank head ms =', offsetMs, '(videoStartedAt=' + videoStartedAt + ', enterAtMs=' + enterAtMs + ', audioStartedAt=' + audioStartedAt + ')');

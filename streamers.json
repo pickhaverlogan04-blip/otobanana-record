@@ -96,7 +96,8 @@
       "useAlt": "1",
       "flexible": true,
       "remainStreams": 2,
-      "assignedAlt": "2"
+      "assignedAlt": "2",
+      "tag": "皎"
     },
     {
       "uid": "f83b0d9d-d4f0-49c0-b71d-dbca908c18d3",
@@ -104,7 +105,8 @@
       "useAlt": "1",
       "flexible": true,
       "remainStreams": 1,
-      "assignedAlt": "2"
+      "assignedAlt": "2",
+      "tag": "f83b0d9d"
     }
   ]
 }

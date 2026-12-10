@@ -89,6 +89,14 @@
       "flexible": true,
       "remainStreams": 3,
       "assignedAlt": "2"
+    },
+    {
+      "uid": "a3194833-f9c3-4198-950b-866e8f364c17",
+      "name": "✨️",
+      "tag": "uvzzo",
+      "useAlt": "1",
+      "flexible": true,
+      "remainStreams": 2
     }
   ]
 }

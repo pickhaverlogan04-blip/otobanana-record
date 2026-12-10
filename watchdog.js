@@ -250,6 +250,71 @@ async function checkVideoAlive(chatId) {
   liveVideoUids = aliveUids;
   return { ok: true, total: uploads.length, alive, msg: `检测完成：${uploads.length} 条记录，${alive} 个视频还在` };
 }
+// 仓库保活：GitHub 对"60 天没有任何 commit"的仓库会自动禁用 scheduled workflows（cron 兜底就没了）。
+// 这里每 25 天自动提交一次 heartbeat.json，保证仓库一直处于活跃状态。
+async function keepRepoAlive() {
+  const DAY = 86400000;
+  try {
+    let last = 0;
+    const r = await fetchWithTimeout(`https://api.github.com/repos/${REPO}/contents/heartbeat.json`, {
+      headers: { Authorization: `Bearer ${TOKEN}`, Accept: 'application/vnd.github+json', 'User-Agent': 'watchdog' },
+    }, 15000);
+    let sha = null;
+    if (r.ok) {
+      const j = await r.json();
+      sha = j.sha;
+      try {
+        const prev = JSON.parse(Buffer.from(j.content, 'base64').toString('utf8'));
+        last = new Date(prev.at || 0).getTime();
+      } catch (e) {}
+    }
+    if (Date.now() - last < 25 * DAY) {
+      console.log('[alive] heartbeat fresh (' + Math.round((Date.now() - last) / DAY) + 'd), skip');
+      return;
+    }
+    const body = { at: new Date().toISOString(), note: 'keep scheduled workflows enabled' };
+    const payload = {
+      message: 'chore: keep-alive heartbeat (prevent 60-day scheduled workflow disable)',
+      content: Buffer.from(JSON.stringify(body)).toString('base64'),
+    };
+    if (sha) payload.sha = sha;
+    const put = await fetchWithTimeout(`https://api.github.com/repos/${REPO}/contents/heartbeat.json`, {
+      method: 'PUT',
+      headers: { Authorization: `Bearer ${TOKEN}`, Accept: 'application/vnd.github+json', 'Content-Type': 'application/json', 'User-Agent': 'watchdog' },
+      body: JSON.stringify(payload),
+    }, 20000);
+    console.log('[alive] heartbeat committed:', put.status);
+  } catch (e) {
+    console.log('[alive] err', e.message);
+  }
+}
+// 登录态健康检查：Secret 的 updated_at 就是"最后一次成功刷新写回"的时间。
+// refresh_token 30 天过期，所以超过 20 天没更新就该提醒用户重新登录（提前 10 天预警）。
+let lastAuthCheckAt = 0;
+async function checkAuthHealth(chatId) {
+  if (Date.now() - lastAuthCheckAt < 6 * 3600 * 1000) return; // 6 小时查一次足够
+  lastAuthCheckAt = Date.now();
+  try {
+    const r = await fetchWithTimeout(`https://api.github.com/repos/${REPO}/actions/secrets`, {
+      headers: { Authorization: `Bearer ${TOKEN}`, Accept: 'application/vnd.github+json', 'User-Agent': 'watchdog' },
+    }, 15000);
+    if (!r.ok) return;
+    const j = await r.json();
+    const names = { OTO_COOKIES: '主账号', OTO_COOKIES_ALT: 'ALT', OTO_COOKIES_ALT2: 'ALT2' };
+    const stale = [];
+    for (const s of j.secrets || []) {
+      if (!names[s.name]) continue;
+      const days = (Date.now() - new Date(s.updated_at).getTime()) / 86400000;
+      if (days > 20) stale.push(names[s.name] + '（' + Math.round(days) + '天没刷新）');
+    }
+    if (stale.length) {
+      await sendTemp(chatId, '⚠️ 登录态可能快过期：' + stale.join('、') + '\n请尽快重新登录，否则录制会失败。', 20000);
+      console.log('[auth] stale accounts:', stale.join(', '));
+    }
+  } catch (e) {
+    console.log('auth health err', e.message);
+  }
+}
 // 置顶「标签规则」：规则 + 每位主播的可点标签（按 A-Z 排序，随任务列表自动更新）
 let tagMessageId = (CFG && CFG._tagMessageId) || 0;
 function buildTagPayload() {
@@ -1139,6 +1204,8 @@ async function dispatch(workflow, inputs) {
     lastBeat = Date.now();
     console.log('round', rounds, 'ok=' + roundOk, 'at', new Date().toISOString());
     if (rounds % 5 === 0 || recentUploads.length === 0) { await refreshRecentUploads(); }
+    try { await keepRepoAlive(); } catch (e) { console.log('keepalive outer err', e.message); }
+    try { await checkAuthHealth(TG_CHAT_ID); } catch (e) { console.log('auth health outer err', e.message); }
     try { await renderTagList(); } catch (e) { console.log('renderTagList err', e.message); }
     // 每轮刷新置顶清单（正在录制/剩余场次要跟着变；防重发逻辑已在 renderList 里）
     try {

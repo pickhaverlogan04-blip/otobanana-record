@@ -25,14 +25,6 @@
   ],
   "temp": [
     {
-      "uid": "a19005bb-918d-4d65-a0ad-efa3da0cfc44",
-      "name": "xxx",
-      "useAlt": "1",
-      "flexible": true,
-      "remainStreams": 1,
-      "tag": "xxx"
-    },
-    {
       "uid": "dbe9d5aa-54b5-42b5-9cec-aa52220c9db4",
       "name": "🐈‍⬛",
       "useAlt": "1",
@@ -95,7 +87,8 @@
       "tag": "まな",
       "useAlt": "1",
       "flexible": true,
-      "remainStreams": 2
+      "remainStreams": 1,
+      "assignedAlt": "2"
     }
   ]
 }

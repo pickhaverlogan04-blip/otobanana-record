@@ -492,6 +492,26 @@ async function stillLive() {
   } catch (e) {}
   await page.waitForTimeout(8000);
 
+  // 录制结束：把浏览器里的最新 cookie 同步回 Secret
+  // 页面加载时前端自己会调 refresh 续期，那份新 token 只有浏览器里才有，
+  // 不读回来的话下一次用的还是旧 refresh_token → 必 401
+  try {
+    const fresh = await ctx.cookies();
+    if (Array.isArray(fresh) && fresh.length) {
+      const before = JSON.stringify(cookies.map((c) => ({ n: c.name, v: c.value })));
+      cookies = fresh.filter((c) => String(c.domain || '').includes('otobanana'));
+      const after = JSON.stringify(cookies.map((c) => ({ n: c.name, v: c.value })));
+      if (before !== after) {
+        console.log('cookies changed during session, syncing back to Secret');
+        await persistCookies();
+      } else {
+        console.log('cookies unchanged, no need to write back');
+      }
+    }
+  } catch (e) {
+    console.log('cookie sync err', e.message);
+  }
+
   try {
     const v = page.video();
     await page.close();

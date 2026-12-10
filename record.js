@@ -115,6 +115,8 @@ async function stillLive() {
         }
       }
     } catch (e) {
+      // 写回失败必须冒泡出去中止录制，绝不能用已消耗的 token 继续（否则下一场必 401）
+      if (/SECRET_PERSIST_FAILED/.test(String(e.message || ''))) throw e;
       console.log('refresh err', e.message);
     }
   }

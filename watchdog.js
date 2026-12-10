@@ -1,6 +1,6 @@
 const TOKEN = process.env.GH_PAT || process.env.GITHUB_TOKEN;
 const REPO = process.env.GITHUB_REPOSITORY;
-const SLEEP = 25000;
+const SLEEP = 12000; // 检测间隔：越小开播越快被发现（注意别太快触发平台限流）
 const MAX_RUN_MS = 5.6 * 3600 * 1000;
 const FETCH_TIMEOUT = 15000;
 const MAX_CONSECUTIVE_FAIL = 12; // 连续失败 12 次（约 5 分钟）就退出，交给 cron 兜底重启

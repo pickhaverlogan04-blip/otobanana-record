@@ -257,7 +257,8 @@ function buildTagPayload() {
   const seen = new Set();
   const rows = [];
   for (const s of all) {
-    const tag = String(s.tag || s.name || '').trim();
+    // 优先用配置里的 tag；没有就现场生成（名字去 emoji / uid 前8），保证可点
+    const tag = String(s.tag || makeTag(s.name, '', s.uid) || s.name || '').trim();
     if (!tag) continue;
     // 检测过视频存活后，只显示"群里还有视频"的主播
     if (liveVideoUids !== null) {
@@ -495,6 +496,33 @@ async function renderList(force) {
     console.log('renderList err', e.message);
   }
 }
+// 生成可点的标签：名字去 emoji → 空则用 username → 再空用 uid 前8位
+function makeTag(name, username, uid) {
+  const text = String(name || '').replace(/[^\p{L}\p{N}_]/gu, '').slice(0, 20);
+  if (text) return text;
+  if (username) return String(username).replace(/[^\p{L}\p{N}_]/gu, '').slice(0, 20) || String(uid || '').slice(0, 8);
+  return String(uid || '').slice(0, 8);
+}
+
+// 拿主播的 name + username（username 用于全 emoji 名字的标签兜底）
+async function fetchStreamerInfo(uid) {
+  let name = '';
+  let username = '';
+  try {
+    const r = await fetchWithTimeout(`https://otobanana.com/api/livestreams?streamerId=${uid}`, { headers: { Accept: 'application/json' } }, 10000);
+    const j = await r.json();
+    const live = (j.items || []).find((x) => x.status === 'live');
+    if (live && live.streamerName) name = live.streamerName;
+  } catch (e) {}
+  try {
+    const r2 = await fetchWithTimeout(`https://otobanana.com/api/users/${uid}/`, { headers: { Accept: 'application/json' } }, 10000);
+    const u = await r2.json();
+    if (!name) name = u.name || '';
+    username = u.username || u.nameId || '';
+  } catch (e) {}
+  if (!name) name = String(uid).slice(0, 8);
+  return { name, username, tag: makeTag(name, username, uid) };
+}
 async function fetchStreamerName(uid) {
   try {
     const r = await fetchWithTimeout(`https://otobanana.com/api/livestreams?streamerId=${uid}`, { headers: { Accept: 'application/json' } });
@@ -590,7 +618,7 @@ async function checkBotCommands(longPoll) {
           if (curLive) currentLive[nuid] = curLive; // 立刻生效
           let ex = TEMP_STREAMERS.find((s) => s.uid === nuid);
           if (!ex) {
-            ex = { uid: nuid, name: nname, useAlt: '1', flexible: true, remainStreams: 1 };
+            ex = { uid: nuid, name: nname, tag: ntag || makeTag(nname, '', nuid), useAlt: '1', flexible: true, remainStreams: 1 };
             TEMP_STREAMERS.push(ex);
           } else {
             // "录本场"/"录下一场"都是只录 1 场，用覆盖而不是累加
@@ -620,7 +648,8 @@ async function checkBotCommands(longPoll) {
           const an = Math.max(1, parseInt(seg0[2] || '1', 10) || 1);
           if (!auid) { await answerCallback(cq.id, '参数丢失'); continue; }
           let aname = auid.slice(0, 8);
-          try { aname = await fetchStreamerName(auid); } catch (e) {}
+          let atag = '';
+          try { const ai = await fetchStreamerInfo(auid); aname = ai.name; atag = ai.tag; } catch (e) {}
           // 引用了当前在播场次就记录，避免重复派发同一场
           let cur = null;
           try {
@@ -631,7 +660,7 @@ async function checkBotCommands(longPoll) {
           if (cur) currentLive[auid] = cur; // 立刻生效，清单马上显示"正在录制"
           let ex = TEMP_STREAMERS.find((s) => s.uid === auid);
           if (!ex) {
-            ex = { uid: auid, name: aname, useAlt: '1', flexible: true, remainStreams: an };
+            ex = { uid: auid, name: aname, tag: atag || makeTag(aname, '', auid), useAlt: '1', flexible: true, remainStreams: an };
             TEMP_STREAMERS.push(ex);
           } else {
             ex.remainStreams = (ex.remainStreams || 0) + an;
@@ -648,9 +677,10 @@ async function checkBotCommands(longPoll) {
           const luid = seg0[1];
           if (!luid) { await answerCallback(cq.id, '参数丢失'); continue; }
           let lname = luid.slice(0, 8);
-          try { lname = await fetchStreamerName(luid); } catch (e) {}
+          let ltag = '';
+          try { const li = await fetchStreamerInfo(luid); lname = li.name; ltag = li.tag; } catch (e) {}
           if (!STREAMERS.find((s) => s.uid === luid)) {
-            STREAMERS.push({ uid: luid, name: lname, useAlt: '0' });
+            STREAMERS.push({ uid: luid, name: lname, tag: ltag || makeTag(lname, '', luid), useAlt: '0' });
           }
           // 如果之前是临时任务，转长期时移除临时条目
           TEMP_STREAMERS = TEMP_STREAMERS.filter((s) => s.uid !== luid);

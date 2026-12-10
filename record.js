@@ -232,6 +232,8 @@ async function stillLive() {
       .then(() => true)
       .catch(() => false);
     console.log('ENTER confirmed:', enterOk);
+    // 入场成功后由 Node 侧自己记时间戳（页面里的 __recState.enterAtMs 有时拿不到）
+    const enterAtLocal = Date.now();
 
     if (!enterOk) {
       const clickRes = await Promise.race([
@@ -494,11 +496,9 @@ async function stillLive() {
       audioStartedAt = Number(s2.startedAt) || 0;
       enterAtMs = Number(s2.enterAtMs) || 0;
     } catch (e) {}
-    // 入场时刻更接近"直播间画面出现"，优先用它；没有就退回音频开始时刻
-    // 再往后加 3 秒缓冲：点完入场后弹窗消失、画面真正渲染出来还需要时间，
-    // 不加缓冲会录到白色的「参加ルール」弹窗（用户反馈"开头有空白"）
-    const pivot = enterAtMs > 0 ? enterAtMs : audioStartedAt;
-    const RENDER_BUFFER_MS = 5000; // 入场后弹窗消失+画面渲染的缓冲，少了会录到白底弹窗
+    // 裁剪起点优先级：页面来的 enterAtMs → Node 侧记录的 enterAtLocal → 音频开始时刻
+    const pivot = enterAtMs > 0 ? enterAtMs : (enterAtLocal > 0 ? enterAtLocal : audioStartedAt);
+    const RENDER_BUFFER_MS = 3000; // 入场后弹窗消失+画面渲染的缓冲
     const offsetMs = pivot > 0 ? Math.max(0, pivot - videoStartedAt + RENDER_BUFFER_MS) : 0;
     fs.writeFileSync(path.join(OUT, 'audio_offset.txt'), String(offsetMs), 'utf8');
     console.log('blank head ms =', offsetMs, '(videoStartedAt=' + videoStartedAt + ', enterAtMs=' + enterAtMs + ', audioStartedAt=' + audioStartedAt + ')');

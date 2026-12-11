@@ -36,17 +36,6 @@
       "tag": "黑猫"
     },
     {
-      "uid": "92df3c9d-f3fb-48ea-b516-b82e32350bc2",
-      "name": "𓏲𓎨ಇ喘にゃんこ",
-      "useAlt": "1",
-      "flexible": true,
-      "remainStreams": 1,
-      "ignoreIds": [
-        "1d463187-6b06-42e2-b148-79dc58c94227"
-      ],
-      "tag": "喘にゃんこ"
-    },
-    {
       "uid": "a18ac989-401a-4c9b-8249-30b5e4b574ee",
       "name": "ろむ",
       "useAlt": "1",
@@ -87,7 +76,7 @@
       "tag": "まな",
       "useAlt": "1",
       "flexible": true,
-      "remainStreams": 3,
+      "remainStreams": 2,
       "assignedAlt": "2"
     },
     {

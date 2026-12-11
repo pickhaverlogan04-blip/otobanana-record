@@ -251,8 +251,10 @@ async function stillLive() {
   // 这里只做确认等待（waitForFunction 在页面内轮询，不依赖 CDP 往返），并保留一次兜底点击。
   page.on('crash', () => console.log('PAGE CRASHED'));
   try {
+    // 预热的任务（开播前就派发）要多等一会儿：此时页面还没有入场按钮，按钮出现后 autoEnter 会自动点
+    const ENTER_TIMEOUT = String(process.env.PREWARM || '') === '1' ? 240000 : 90000;
     const enterOk = await page
-      .waitForFunction(() => window.__recState && window.__recState.entered === true, { timeout: 90000 })
+      .waitForFunction(() => window.__recState && window.__recState.entered === true, { timeout: ENTER_TIMEOUT })
       .then(() => true)
       .catch(() => false);
     console.log('ENTER confirmed:', enterOk);

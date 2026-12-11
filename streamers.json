@@ -1,7 +1,7 @@
 {
   "_comment": "主播清单配置。改这个文件即可增删录制任务。",
   "_listMessageId": 195,
-  "_tagMessageId": 199,
+  "_tagMessageId": 204,
   "_ruleMessageId": 197,
   "longTerm": [
     {

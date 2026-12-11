@@ -1045,20 +1045,17 @@ async function dispatch(workflow, inputs) {
     }
   }
 
-  // 一次性清理：把历史上自动生成的「视频标签规则」置顶消息删掉（该功能已移除）
-  if (CFG && CFG._tagMessageId) {
+  // 一次性清理：删掉历史上自动生成的「视频标签规则」消息（该功能已移除）
+  // 这些是历史上标签表用过的消息号，逐个尝试删除，不存在就算了
+  for (const legacyId of [193, 199, 204, 123, 191]) {
     try {
-      await fetchWithTimeout(`https://api.telegram.org/bot${TG}/deleteMessage`, {
+      const r = await fetchWithTimeout(`https://api.telegram.org/bot${TG}/deleteMessage`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ chat_id: TG_CHAT_ID, message_id: Number(CFG._tagMessageId) }),
+        body: JSON.stringify({ chat_id: TG_CHAT_ID, message_id: legacyId }),
       }, 15000);
-      console.log('[cleanup] deleted legacy tag card', CFG._tagMessageId);
-    } catch (e) {}
-    try {
-      const cur = JSON.parse(fs.readFileSync(CFG_PATH, 'utf8'));
-      delete cur._tagMessageId;
-      fs.writeFileSync(CFG_PATH, JSON.stringify(cur, null, 2));
+      const j = await r.json();
+      console.log('[cleanup] delete', legacyId, j.ok ? 'ok' : (j.description || 'fail'));
     } catch (e) {}
   }
   console.log('watchdog start', new Date().toISOString(), 'monitoring', STREAMERS.length);

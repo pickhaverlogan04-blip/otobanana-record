@@ -348,6 +348,7 @@ async function renderTagList() {
   const p = buildTagPayload();
   const body = { chat_id: TG_CHAT_ID, text: p.text, parse_mode: 'HTML', disable_web_page_preview: true };
   if (tagMessageId) {
+    let gone = false;
     for (let attempt = 1; attempt <= 3; attempt++) {
       try {
         const r = await fetchWithTimeout(`https://api.telegram.org/bot${TG}/editMessageText`, {
@@ -360,13 +361,16 @@ async function renderTagList() {
         if (/message is not modified/i.test(j.description || '')) return;
         const desc = j.description || '';
         console.log(`edit tag list failed (attempt ${attempt}):`, desc);
-        if (!/not found|message to edit/i.test(desc)) { await sleep(1500 * attempt); continue; }
-        break; // 消息不存在 → 走重建
+        // 只有"消息真的不存在"才重建；网络抖动/其它错误重试后也不新建
+        if (/not found|message to edit/i.test(desc)) { gone = true; break; }
+        await sleep(1500 * attempt);
       } catch (e) {
         console.log(`edit tag list err (attempt ${attempt}):`, e.message);
         await sleep(1500 * attempt);
       }
     }
+    // 不是"消息被删"的情况：本轮直接放弃，绝不新建（否则群里会冒出多余标签表）
+    if (!gone) return;
   }
   try {
     const r2 = await fetchWithTimeout(`https://api.telegram.org/bot${TG}/sendMessage`, {

@@ -18,6 +18,10 @@ on:
         description: 'streamer display name (only used for run title)'
         required: false
         default: ''
+      prewarm:
+        description: '1 = dispatched before stream starts (wait for it to go live)'
+        required: false
+        default: ''
       use_alt:
         description: 'use ALT account (1 = alt, 0 = primary)'
         required: false
@@ -187,6 +191,7 @@ jobs:
           USE_ALT: ${{ github.event.inputs.use_alt }}
           STREAMER_UID: ${{ needs.check.outputs.streamer_uid }}
           MAX_SEC: ${{ github.event.inputs.max_sec }}
+          PREWARM: ${{ github.event.inputs.prewarm }}
           OUT_DIR: out
           TITLE: ${{ needs.check.outputs.title }}
         run: |

@@ -18,7 +18,7 @@ const CFG_PATH = path.join(__dirname, 'streamers.json');
 // 把当前清单写回仓库里的 streamers.json，保证录满移除/配额递减不会因重启丢失
 async function saveConfig() {
   try {
-    const body = JSON.stringify({ _comment: '主播清单配置。改这个文件即可增删录制任务。', _listMessageId: listMessageId, _tagMessageId: tagMessageId, longTerm: STREAMERS, temp: TEMP_STREAMERS }, null, 2);
+    const body = JSON.stringify({ _comment: '主播清单配置。改这个文件即可增删录制任务。', _listMessageId: listMessageId, _tagMessageId: tagMessageId, _ruleMessageId: ruleMessageId, longTerm: STREAMERS, temp: TEMP_STREAMERS }, null, 2);
     const url = `https://api.github.com/repos/${REPO}/contents/streamers.json`;
     const headers = { Authorization: `Bearer ${TOKEN}`, Accept: 'application/vnd.github+json', 'Content-Type': 'application/json', 'User-Agent': 'watchdog' };
     const cur = await fetchWithTimeout(url, { headers });
@@ -196,6 +196,7 @@ async function editThenDelete(chatId, msgId, text, delayMs) {
 }
 // ===== 置顶清单：始终用同一条消息，内容变化时就地编辑，不重发 =====
 let listMessageId = (CFG && CFG._listMessageId) || 0;
+let ruleMessageId = (CFG && CFG._ruleMessageId) || 0;
 let uiView = 'list'; // list=清单页 / manage=管理页；非 list 时清单刷新要停手
 let currentLive = {}; // 每轮更新的「谁在播」快照
 
@@ -343,6 +344,72 @@ function buildTagPayload() {
   return { text: lines.join('\n'), reply_markup: { inline_keyboard: [] } };
 }
 
+// 置顶「怎么加录制任务」规则卡：只生成一次，之后只编辑
+function buildRulePayload() {
+  const text = [
+    '<b>📌 怎么加录制任务</b>',
+    '',
+    '把主播的主页链接发到群里，bot 会回一排按钮让你选：',
+    '',
+    '🎬 <b>录本场</b> — 只录现在正在播的这一场',
+    '⏭️ <b>录下一场</b> — 跳过现在这场，录下一场',
+    '📹 <b>本场+下一场(2场)</b> — 连着录 2 场',
+    '📹 <b>录 3 场</b> — 连着录 3 场',
+    '♾️ <b>长期录制</b> — 以后每场都录',
+    '🗑 <b>删除任务</b> — 把这个主播从录制清单里删掉',
+    '',
+    '其他群命令：',
+    '· <code>更新标签</code> — 立即刷新下面的标签表',
+    '· <code>刷新标签和清单</code> — 两个都刷新',
+    '· <code>检查视频</code> — 检测群里的视频还在不在，更新标签表',
+  ].join('\n');
+  return { text };
+}
+async function renderRuleCard() {
+  if (!TG) return;
+  const p = buildRulePayload();
+  const body = { chat_id: TG_CHAT_ID, text: p.text, parse_mode: 'HTML', disable_web_page_preview: true };
+  if (ruleMessageId) {
+    try {
+      const r = await fetchWithTimeout(`https://api.telegram.org/bot${TG}/editMessageText`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...body, message_id: ruleMessageId }),
+      }, 15000);
+      const j = await r.json();
+      if (j.ok || /message is not modified/i.test(j.description || '')) return;
+      if (!/not found|message to edit/i.test(j.description || '')) return;
+    } catch (e) {
+      return;
+    }
+  }
+  try {
+    const r2 = await fetchWithTimeout(`https://api.telegram.org/bot${TG}/sendMessage`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }, 15000);
+    const j2 = await r2.json();
+    if (j2.ok) {
+      ruleMessageId = j2.result.message_id;
+      try {
+        await fetchWithTimeout(`https://api.telegram.org/bot${TG}/pinChatMessage`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ chat_id: TG_CHAT_ID, message_id: ruleMessageId, disable_notification: true }),
+        }, 15000);
+      } catch (e) {}
+      try {
+        const cur = JSON.parse(fs.readFileSync(CFG_PATH, 'utf8'));
+        cur._ruleMessageId = ruleMessageId;
+        fs.writeFileSync(CFG_PATH, JSON.stringify(cur, null, 2));
+      } catch (e) {}
+      console.log('rule card created:', ruleMessageId);
+    }
+  } catch (e) {
+    console.log('rule card err', e.message);
+  }
+}
 async function renderTagList() {
   if (!TG) return;
   const p = buildTagPayload();
@@ -1103,6 +1170,7 @@ async function dispatch(workflow, inputs) {
   console.log('watchdog start', new Date().toISOString(), 'monitoring', STREAMERS.length);
   // 启动时把置顶清单刷出来（已有则就地编辑）
   try { await renderList(); } catch (e) { console.log('initial renderList err', e.message); }
+  try { await renderRuleCard(); } catch (e) { console.log('initial renderRuleCard err', e.message); }
   try { await renderTagList(); } catch (e) { console.log('initial renderTagList err', e.message); }
 
   while (Date.now() - start < MAX_RUN_MS) {

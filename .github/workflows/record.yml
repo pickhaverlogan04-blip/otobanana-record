@@ -1,4 +1,5 @@
 name: otobanana-record
+run-name: ${{ inputs.streamer_name || inputs.streamer_uid || 'auto' }}
 
 on:
   schedule:
@@ -11,6 +12,10 @@ on:
         default: ''
       streamer_uid:
         description: 'streamer uid (empty = scan all monitored)'
+        required: false
+        default: ''
+      streamer_name:
+        description: 'streamer display name (only used for run title)'
         required: false
         default: ''
       use_alt:

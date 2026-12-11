@@ -18,7 +18,7 @@ const CFG_PATH = path.join(__dirname, 'streamers.json');
 // 把当前清单写回仓库里的 streamers.json，保证录满移除/配额递减不会因重启丢失
 async function saveConfig() {
   try {
-    const body = JSON.stringify({ _comment: '主播清单配置。改这个文件即可增删录制任务。', _listMessageId: listMessageId, _tagMessageId: tagMessageId, _ruleMessageId: ruleMessageId, longTerm: STREAMERS, temp: TEMP_STREAMERS }, null, 2);
+    const body = JSON.stringify({ _comment: '主播清单配置。改这个文件即可增删录制任务。', _listMessageId: listMessageId, _ruleMessageId: ruleMessageId, longTerm: STREAMERS, temp: TEMP_STREAMERS }, null, 2);
     const url = `https://api.github.com/repos/${REPO}/contents/streamers.json`;
     const headers = { Authorization: `Bearer ${TOKEN}`, Accept: 'application/vnd.github+json', 'Content-Type': 'application/json', 'User-Agent': 'watchdog' };
     const cur = await fetchWithTimeout(url, { headers });
@@ -200,57 +200,6 @@ let ruleMessageId = (CFG && CFG._ruleMessageId) || 0;
 let uiView = 'list'; // list=清单页 / manage=管理页；非 list 时清单刷新要停手
 let currentLive = {}; // 每轮更新的「谁在播」快照
 
-// 群里视频存活表：从仓库 uploads.json 读，检测哪些视频消息已被用户删除
-let liveVideoUids = null; // null = 未检测过（标签不做过滤）；数组 = 已知存活的主播 short_id
-async function checkVideoAlive(chatId) {
-  let uploads = [];
-  try {
-    const r = await fetchWithTimeout(`https://api.github.com/repos/${REPO}/contents/uploads.json`, {
-      headers: { Authorization: `Bearer ${TOKEN}`, Accept: 'application/vnd.github+json', 'User-Agent': 'watchdog' },
-    }, 15000);
-    if (r.ok) {
-      const j = await r.json();
-      uploads = JSON.parse(Buffer.from(j.content, 'base64').toString('utf8'));
-    }
-  } catch (e) {
-    console.log('read uploads.json err', e.message);
-    return { ok: false, total: 0, alive: 0, msg: '读取上传记录失败' };
-  }
-  if (!Array.isArray(uploads) || !uploads.length) return { ok: true, total: 0, alive: 0, msg: '还没有上传记录' };
-  const aliveUids = [];
-  let alive = 0;
-  for (const u of uploads.slice(-30)) {
-    const mid = Number(u.msgId);
-    if (!mid) continue;
-    let exists = false;
-    try {
-      // 转发到同一群再立刻删除，用来判断原消息是否还在
-      const fr = await fetchWithTimeout(`https://api.telegram.org/bot${TG}/forwardMessage`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ chat_id: chatId, from_chat_id: chatId, message_id: mid }),
-      }, 15000);
-      const fj = await fr.json();
-      exists = !!fj.ok;
-      if (fj.ok && fj.result && fj.result.message_id) {
-        // 立刻删掉这条探测用的转发
-        fetchWithTimeout(`https://api.telegram.org/bot${TG}/deleteMessage`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ chat_id: chatId, message_id: fj.result.message_id }),
-        }, 10000).catch(() => {});
-      }
-    } catch (e) {
-      exists = false;
-    }
-    if (exists) {
-      alive++;
-      if (u.uid) aliveUids.push(String(u.uid));
-    }
-  }
-  liveVideoUids = aliveUids;
-  return { ok: true, total: uploads.length, alive, msg: `检测完成：${uploads.length} 条记录，${alive} 个视频还在` };
-}
 // 仓库保活：GitHub 对"60 天没有任何 commit"的仓库会自动禁用 scheduled workflows（cron 兜底就没了）。
 // 这里每 25 天自动提交一次 heartbeat.json，保证仓库一直处于活跃状态。
 async function keepRepoAlive() {
@@ -317,32 +266,6 @@ async function checkAuthHealth(chatId) {
   }
 }
 // 置顶「标签规则」：规则 + 每位主播的可点标签（按 A-Z 排序，随任务列表自动更新）
-let tagMessageId = (CFG && CFG._tagMessageId) || 0;
-function buildTagPayload() {
-  const all = [...STREAMERS, ...TEMP_STREAMERS];
-  const seen = new Set();
-  const rows = [];
-  for (const s of all) {
-    // 优先用配置里的 tag；没有就现场生成（名字去 emoji / uid 前8），保证可点
-    const tag = String(s.tag || makeTag(s.name, '', s.uid) || s.name || '').trim();
-    if (!tag) continue;
-    // 检测过视频存活后，只显示"群里还有视频"的主播
-    if (liveVideoUids !== null) {
-      const short = String(s.uid).slice(0, 8).toLowerCase();
-      if (!liveVideoUids.some((u) => String(u).toLowerCase().startsWith(short))) continue;
-    }
-    if (seen.has(tag)) continue;
-    seen.add(tag);
-    rows.push({ tag, name: s.name });
-  }
-  rows.sort((a, b) => String(a.tag).localeCompare(String(b.tag), 'ja'));
-  const lines = ['<b>📌 视频标签规则</b>', '', '文案格式：<code>#标签 主播名 | 标题 | 日期</code>', '', '<b>主播标签</b>'];
-  if (!rows.length) lines.push('  —');
-  for (const r of rows) {
-    lines.push(`  #${escapeHtml(r.tag)} ${escapeHtml(String(r.name) === String(r.tag) ? '' : r.name)}`.trimEnd());
-  }
-  return { text: lines.join('\n'), reply_markup: { inline_keyboard: [] } };
-}
 
 // 置顶「怎么加录制任务」规则卡：只生成一次，之后只编辑
 function buildRulePayload() {
@@ -359,9 +282,7 @@ function buildRulePayload() {
     '🗑 <b>删除任务</b> — 把这个主播从录制清单里删掉',
     '',
     '其他群命令：',
-    '· <code>更新标签</code> — 立即刷新下面的标签表',
-    '· <code>刷新标签和清单</code> — 两个都刷新',
-    '· <code>检查视频</code> — 检测群里的视频还在不在，更新标签表',
+    '· <code>刷新清单</code> — 立即刷新上面的录制清单',
   ].join('\n');
   return { text };
 }
@@ -409,61 +330,6 @@ async function renderRuleCard() {
   } catch (e) {
     console.log('rule card err', e.message);
   }
-}
-async function renderTagList() {
-  if (!TG) return;
-  const p = buildTagPayload();
-  const body = { chat_id: TG_CHAT_ID, text: p.text, parse_mode: 'HTML', disable_web_page_preview: true };
-  if (tagMessageId) {
-    let gone = false;
-    for (let attempt = 1; attempt <= 3; attempt++) {
-      try {
-        const r = await fetchWithTimeout(`https://api.telegram.org/bot${TG}/editMessageText`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ ...body, message_id: tagMessageId }),
-        });
-        const j = await r.json();
-        if (j.ok) return;
-        if (/message is not modified/i.test(j.description || '')) return;
-        const desc = j.description || '';
-        console.log(`edit tag list failed (attempt ${attempt}):`, desc);
-        // 只有"消息真的不存在"才重建；网络抖动/其它错误重试后也不新建
-        if (/not found|message to edit/i.test(desc)) { gone = true; break; }
-        await sleep(1500 * attempt);
-      } catch (e) {
-        console.log(`edit tag list err (attempt ${attempt}):`, e.message);
-        await sleep(1500 * attempt);
-      }
-    }
-    // 不是"消息被删"的情况：本轮直接放弃，绝不新建（否则群里会冒出多余标签表）
-    if (!gone) return;
-  }
-  try {
-    const r2 = await fetchWithTimeout(`https://api.telegram.org/bot${TG}/sendMessage`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    });
-    const j2 = await r2.json();
-    if (j2.ok) {
-      tagMessageId = j2.result.message_id;
-      try {
-        await fetchWithTimeout(`https://api.telegram.org/bot${TG}/pinChatMessage`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ chat_id: TG_CHAT_ID, message_id: tagMessageId, disable_notification: true }),
-        });
-      } catch (e) {}
-      try {
-        const p2 = CFG_PATH;
-        const cur = JSON.parse(fs.readFileSync(p2, 'utf8'));
-        cur._tagMessageId = tagMessageId;
-        fs.writeFileSync(p2, JSON.stringify(cur, null, 2));
-        saveConfig().catch(() => {});
-      } catch (e) {}
-    }
-  } catch (e) {}
 }
 // 最近上传到群的录制（从 artifact 列表推断：artifact 名字里带 uid 前8位和 live_id）
 let recentUploads = [];
@@ -1031,26 +897,11 @@ async function checkBotCommands(longPoll) {
         await tgReply('🗑 已删除 ' + arg);
         continue;
       }
-      // 手动刷新标签表 / 清单（群里直接说就行）
-      if (/刷新|更新|重刷/.test(text) && /标签|清单|列表/.test(text)) {
+      // 手动刷新清单（群里直接说就行）
+      if (/刷新|更新|重刷/.test(text) && /清单|列表/.test(text)) {
         await cleanUp();
-        await renderTagList();
         await renderList();
-        await tgReply('✅ 已刷新标签和清单');
-        continue;
-      }
-      if (/^(更新标签|刷新标签|标签更新)$/.test(text)) {
-        await cleanUp();
-        await renderTagList();
-        await tgReply('✅ 已刷新标签');
-        continue;
-      }
-      // 检测群里视频是否被删（会短暂转发再删除，用来判断原消息还在不在）
-      if (/检查视频|视频检查|检测视频|同步标签/.test(text)) {
-        await cleanUp();
-        const vr = await checkVideoAlive(TG_CHAT_ID);
-        await renderTagList();
-        await tgReply('🔍 ' + vr.msg);
+        await tgReply('✅ 已刷新清单');
         continue;
       }
       // 自然语言：带链接或 uid 就加任务
@@ -1194,11 +1045,26 @@ async function dispatch(workflow, inputs) {
     }
   }
 
+  // 一次性清理：把历史上自动生成的「视频标签规则」置顶消息删掉（该功能已移除）
+  if (CFG && CFG._tagMessageId) {
+    try {
+      await fetchWithTimeout(`https://api.telegram.org/bot${TG}/deleteMessage`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ chat_id: TG_CHAT_ID, message_id: Number(CFG._tagMessageId) }),
+      }, 15000);
+      console.log('[cleanup] deleted legacy tag card', CFG._tagMessageId);
+    } catch (e) {}
+    try {
+      const cur = JSON.parse(fs.readFileSync(CFG_PATH, 'utf8'));
+      delete cur._tagMessageId;
+      fs.writeFileSync(CFG_PATH, JSON.stringify(cur, null, 2));
+    } catch (e) {}
+  }
   console.log('watchdog start', new Date().toISOString(), 'monitoring', STREAMERS.length);
   // 启动时把置顶清单刷出来（已有则就地编辑）
   try { await renderList(); } catch (e) { console.log('initial renderList err', e.message); }
   try { await renderRuleCard(); } catch (e) { console.log('initial renderRuleCard err', e.message); }
-  try { await renderTagList(); } catch (e) { console.log('initial renderTagList err', e.message); }
 
   while (Date.now() - start < MAX_RUN_MS) {
     rounds++;
@@ -1305,7 +1171,6 @@ async function dispatch(workflow, inputs) {
     if (rounds % 5 === 0 || recentUploads.length === 0) { await refreshRecentUploads(); }
     try { await keepRepoAlive(); } catch (e) { console.log('keepalive outer err', e.message); }
     try { await checkAuthHealth(TG_CHAT_ID); } catch (e) { console.log('auth health outer err', e.message); }
-    try { await renderTagList(); } catch (e) { console.log('renderTagList err', e.message); }
     // 每轮刷新置顶清单（正在录制/剩余场次要跟着变；防重发逻辑已在 renderList 里）
     try {
       await renderList();

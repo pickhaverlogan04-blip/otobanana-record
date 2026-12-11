@@ -1,70 +1,70 @@
 {
-  "_comment": "主播清单配置。改这个文件即可增删录制任务。",
-  "_listMessageId": 131,
-  "_tagMessageId": 193,
-  "longTerm": [
-    {
-      "uid": "a28c1be1-bb11-43fc-935a-c6c85bbb40e7",
-      "name": "のん",
-      "useAlt": "0",
-      "tag": "のん"
-    },
-    {
-      "uid": "8a1bb465-3212-4041-b051-47df7b553a8f",
-      "name": "かも",
-      "useAlt": "1",
-      "tag": "かも",
-      "assignedAlt": "1"
-    },
-    {
-      "uid": "a03b9c27-e2a5-4032-a0ae-5f4eb82d6959",
-      "name": "しゅの",
-      "useAlt": "2",
-      "flexible": true,
-      "tag": "しゅの"
-    },
-    {
-      "uid": "b2e13048-b6b6-45d1-9731-68db5a0f84a7",
-      "name": "b2e13048",
-      "tag": "b2e13048",
-      "useAlt": "0"
-    }
-  ],
-  "temp": [
-    {
-      "uid": "a18ac989-401a-4c9b-8249-30b5e4b574ee",
-      "name": "ろむ",
-      "useAlt": "1",
-      "flexible": true,
-      "remainStreams": 2,
-      "assignedAlt": "2",
-      "tag": "ろむ"
-    },
-    {
-      "uid": "ef44d2dc-b15c-4a21-8283-f076b20b28db",
-      "name": "皎",
-      "useAlt": "1",
-      "flexible": true,
-      "remainStreams": 2,
-      "assignedAlt": "2",
-      "tag": "皎"
-    },
-    {
-      "uid": "a218d39a-7a56-4f05-8280-32d9299b35de",
-      "name": "まな🗽",
-      "tag": "まな",
-      "useAlt": "1",
-      "flexible": true,
-      "remainStreams": 2,
-      "assignedAlt": "2"
-    },
-    {
-      "uid": "a3194833-f9c3-4198-950b-866e8f364c17",
-      "name": "✨️",
-      "tag": "uvzzo",
-      "useAlt": "1",
-      "flexible": true,
-      "remainStreams": 2
-    }
-  ]
+    "_comment":  "主播清单配置。改这个文件即可增删录制任务。",
+    "_listMessageId":  0,
+    "_tagMessageId":  0,
+    "longTerm":  [
+                     {
+                         "uid":  "a28c1be1-bb11-43fc-935a-c6c85bbb40e7",
+                         "name":  "のん",
+                         "useAlt":  "0",
+                         "tag":  "のん"
+                     },
+                     {
+                         "uid":  "8a1bb465-3212-4041-b051-47df7b553a8f",
+                         "name":  "かも",
+                         "useAlt":  "1",
+                         "tag":  "かも",
+                         "assignedAlt":  "1"
+                     },
+                     {
+                         "uid":  "a03b9c27-e2a5-4032-a0ae-5f4eb82d6959",
+                         "name":  "しゅの",
+                         "useAlt":  "2",
+                         "flexible":  true,
+                         "tag":  "しゅの"
+                     },
+                     {
+                         "uid":  "b2e13048-b6b6-45d1-9731-68db5a0f84a7",
+                         "name":  "b2e13048",
+                         "tag":  "b2e13048",
+                         "useAlt":  "0"
+                     }
+                 ],
+    "temp":  [
+                 {
+                     "uid":  "a18ac989-401a-4c9b-8249-30b5e4b574ee",
+                     "name":  "ろむ",
+                     "useAlt":  "1",
+                     "flexible":  true,
+                     "remainStreams":  2,
+                     "assignedAlt":  "2",
+                     "tag":  "ろむ"
+                 },
+                 {
+                     "uid":  "ef44d2dc-b15c-4a21-8283-f076b20b28db",
+                     "name":  "皎",
+                     "useAlt":  "1",
+                     "flexible":  true,
+                     "remainStreams":  2,
+                     "assignedAlt":  "2",
+                     "tag":  "皎"
+                 },
+                 {
+                     "uid":  "a218d39a-7a56-4f05-8280-32d9299b35de",
+                     "name":  "まな🗽",
+                     "tag":  "まな",
+                     "useAlt":  "1",
+                     "flexible":  true,
+                     "remainStreams":  2,
+                     "assignedAlt":  "2"
+                 },
+                 {
+                     "uid":  "a3194833-f9c3-4198-950b-866e8f364c17",
+                     "name":  "✨️",
+                     "tag":  "uvzzo",
+                     "useAlt":  "1",
+                     "flexible":  true,
+                     "remainStreams":  2
+                 }
+             ]
 }

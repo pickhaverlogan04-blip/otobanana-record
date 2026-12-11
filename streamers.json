@@ -13,7 +13,8 @@
       "uid": "8a1bb465-3212-4041-b051-47df7b553a8f",
       "name": "かも",
       "useAlt": "1",
-      "tag": "かも"
+      "tag": "かも",
+      "assignedAlt": "1"
     },
     {
       "uid": "a03b9c27-e2a5-4032-a0ae-5f4eb82d6959",
@@ -54,21 +55,13 @@
       "tag": "皎"
     },
     {
-      "uid": "f83b0d9d-d4f0-49c0-b71d-dbca908c18d3",
-      "name": "(♡)",
-      "useAlt": "1",
-      "flexible": true,
-      "remainStreams": 1,
-      "assignedAlt": "2",
-      "tag": "heart_chiiii"
-    },
-    {
       "uid": "53928009-faca-498b-8539-fa2ba6da75b9",
       "name": "ろーたーちゃん",
       "tag": "ろーたーちゃん",
       "useAlt": "1",
       "flexible": true,
-      "remainStreams": 2
+      "remainStreams": 1,
+      "assignedAlt": "2"
     },
     {
       "uid": "a218d39a-7a56-4f05-8280-32d9299b35de",

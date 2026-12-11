@@ -491,10 +491,29 @@ async function refreshRecentUploads() {
       }
       const rec = (jobs.jobs || []).find((x) => x.name === 'record');
       if (!rec) continue;
-      const up = (rec.steps || []).find((s) => /Upload to Telegram/i.test(s.name));
+      const steps = rec.steps || [];
+      const stepName = (steps.find((s) => s.status === 'in_progress') || {}).name || '';
+      const up = steps.find((s) => /Upload to Telegram/i.test(s.name));
       const uploading = up && up.status === 'in_progress';
-      // 从 run 的显示标题里拿不到主播名，就用 live_id 反查不到，直接标「上传中」
-      recentUploads.push({ name: uploading ? '上传中' : '处理中', mb: 0, stage: uploading ? 'upload' : 'processing' });
+      // 从 run 的显示标题里提取主播名（dispatch 时传的是 streamer_name）
+      let who = String(run.display_title || run.name || '').replace(/^\s*record:\s*/i, '').split('|')[0].trim();
+      if (!who || who.length > 24) who = '';
+      // 阶段文案：让用户一眼看懂在干什么
+      let stage = 'processing';
+      let label = '准备中';
+      if (uploading) {
+        stage = 'upload';
+        label = '上传到群里';
+      } else if (/Drop silent/i.test(stepName)) {
+        label = '检查声音';
+      } else if (/Convert|Merge|Compose|Trim/i.test(stepName)) {
+        label = '合成视频';
+      } else if (/Record/i.test(stepName)) {
+        label = '录制中';
+      } else if (/Setup|Install|Cache|Checkout/i.test(stepName)) {
+        label = '启动中';
+      }
+      recentUploads.push({ name: who, mb: 0, stage, label });
     }
   } catch (e) {
     console.log('recent uploads err', e.message);
@@ -543,9 +562,11 @@ function buildListPayload() {
   if (recentUploads.length) {
     lines.push('');
     const upCount = recentUploads.filter((x) => x.stage === 'upload').length;
-    lines.push(upCount ? `<b>📤 正在上传 ${upCount}</b>` : '<b>⚙️ 处理中</b>');
+    if (upCount) lines.push(`<b>📤 正在上传到群里 ${upCount}</b>`);
+    else lines.push('<b>⚙️ 处理中</b>');
     for (const u of recentUploads) {
-      lines.push(`  · ${u.stage === 'upload' ? '上传到群里…' : '合成中…'}`);
+      const who = u.name ? u.name + ' · ' : '';
+      lines.push(`  · ${who}${u.label || '处理中'}`);
     }
   }
   const rows = [[{ text: '⚙️ 管理', callback_data: 'manage' }, { text: '🔄 刷新', callback_data: 'refresh' }]];

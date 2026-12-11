@@ -1,6 +1,6 @@
 const TOKEN = process.env.GH_PAT || process.env.GITHUB_TOKEN;
 const REPO = process.env.GITHUB_REPOSITORY;
-const SLEEP = 12000; // 检测间隔：越小开播越快被发现（注意别太快触发平台限流）
+const SLEEP = 8000; // 8 秒一轮：更快发现开播（平台无明显限流） // 检测间隔：越小开播越快被发现（注意别太快触发平台限流）
 const MAX_RUN_MS = 5.6 * 3600 * 1000;
 const FETCH_TIMEOUT = 15000;
 const MAX_CONSECUTIVE_FAIL = 12; // 连续失败 12 次（约 5 分钟）就退出，交给 cron 兜底重启
@@ -79,8 +79,16 @@ async function getLive(uid) {
       return { err: 'status ' + r.status };
     }
     const j = await r.json();
-    const live = (j.items || []).find((x) => x.status === 'live');
-    return { live: live || null };
+    const items = j.items || [];
+    const live = items.find((x) => x.status === 'live');
+    // 预约开播（scheduledStartAt 有值且在未来）→ 可以提前启动，避免漏掉开头
+    const soon = items.find((x) => {
+      const t = x.scheduledStartAt || x.scheduledAt;
+      if (!t) return false;
+      const ms = new Date(t).getTime() - Date.now();
+      return ms > -60000 && ms < 3 * 60000; // 3 分钟内要开播
+    });
+    return { live: live || null, soon: soon || null, all: items };
   } catch (e) {
     console.log('api err', uid, e.message);
     return { err: e.message };
@@ -1085,6 +1093,29 @@ async function dispatch(workflow, inputs) {
       if (!res || res.err) continue;
       roundOk = true;
       liveMap[s.uid] = res.live || null;
+      // 预约开播：3 分钟内要开播且现在还没 live → 提前派发，抢在开播前进入房间
+      // （启动 + 入场大约要 40~60 秒，提前派发能把"播一半才进去"的延迟压到最小）
+      if (!res.live && res.soon && !s.ignoreIds?.includes?.(res.soon.id)) {
+        const key = s.uid + '|' + res.soon.id;
+        if (!seen.has(key)) {
+          const lead = Math.round((new Date(res.soon.scheduledStartAt || res.soon.scheduledAt).getTime() - Date.now()) / 1000);
+          console.log('PREWARM', s.name, 'scheduled in', lead + 's', 'id=' + res.soon.id);
+          let alt = String(s.useAlt || '0');
+          if (s.flexible) {
+            const picked = ['2', '1', '0'].find((k) => !accountOwner[k]);
+            if (!picked) { console.log('ALL accounts busy, skip prewarm', s.name); }
+            else alt = picked;
+          }
+          if (!s.flexible || alt) {
+            seen.add(key);
+            s.assignedAlt = alt;
+            accountOwner[alt] = s.name;
+            const okp = await dispatch('record.yml', { live_id: res.soon.id, streamer_uid: s.uid, streamer_name: s.name || '', use_alt: alt, prewarm: '1' });
+            console.log('PREWARM dispatch', s.name, okp ? 'ok' : 'failed');
+            if (!okp) { seen.delete(key); s.assignedAlt = undefined; accountOwner[alt] = null; }
+          }
+        }
+      }
     }
     currentLive = liveMap; // 供置顶清单显示"正在录制"
 

@@ -704,7 +704,13 @@ async function checkBotCommands(longPoll) {
       : `https://api.telegram.org/bot${TG}/getUpdates?timeout=0&allowed_updates=%5B%22message%22%2C%22callback_query%22%5D` + (lastUpdateId ? `&offset=${lastUpdateId + 1}` : '');
     const r = await fetchWithTimeout(url, {}, longPoll ? 40000 : FETCH_TIMEOUT);
     const j = await r.json();
-    if (!j.ok) return;
+    if (!j.ok) {
+      // Telegram 返回错误要可见，不能静默（否则用户以为机器人没反应）
+      const desc = String(j.description || '');
+      if (!/Conflict|terminated by other/i.test(desc)) console.log('[bot] getUpdates failed:', desc);
+      return;
+    }
+    if ((j.result || []).length) console.log('[bot] got', j.result.length, 'updates, lastId=', lastUpdateId);
     for (const u of j.result || []) {
       lastUpdateId = Math.max(lastUpdateId, u.update_id);
       // 按钮点击

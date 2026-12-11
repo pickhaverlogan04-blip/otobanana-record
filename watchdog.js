@@ -1265,7 +1265,7 @@ async function dispatch(workflow, inputs) {
       seen.add(key);
       s.assignedAlt = useAlt;
       accountOwner[useAlt] = s.name;
-      const ok = await dispatch('record.yml', { live_id: live.id, streamer_uid: s.uid, use_alt: useAlt });
+      const ok = await dispatch('record.yml', { live_id: live.id, streamer_uid: s.uid, streamer_name: s.name || '', use_alt: useAlt });
       if (!ok) {
         seen.delete(key);
         s.assignedAlt = undefined;

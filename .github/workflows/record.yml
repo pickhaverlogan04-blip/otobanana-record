@@ -1,6 +1,7 @@
 name: otobanana-record
-# 末尾带 [live_id 前8位]：watchdog 靠它判断"这场是不是已经在录了"，重启也不会重复派发
-run-name: ${{ inputs.streamer_name || inputs.streamer_uid || 'auto' }} [${{ inputs.live_short }}]
+# 末尾带 [live_id 前8位] + [u账号]：watchdog 靠它判断"这场是不是已经在录了"、
+# 以及重启后哪些账号已经被占用（否则会重复派发 / 两个任务抢同一个账号）
+run-name: ${{ inputs.streamer_name || inputs.streamer_uid || 'auto' }} [${{ inputs.live_short }}] [u${{ inputs.use_alt }}]
 
 on:
   schedule:

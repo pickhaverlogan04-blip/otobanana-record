@@ -397,21 +397,47 @@ async function stillLive() {
     } catch (e) { return null; }
   }
   function measureVolume() {
-    // 优先测"最新一个已完成的分片"，失败就回退到其它分片，尽量别返回 null
+    // 旧实现直接测"倒数第二个分片"：WebM 只有第一片带 header，后续分片单独喂给
+    // ffmpeg 解析不出音频 → 永远回退到 parts[0]，于是 VOLUME_CHECK 每 90 秒都报
+    // 同一个开头音量（实测连续 19 次 -44.1dB），音频中途死掉完全发现不了。
+    // 现在把「第一片(带 header) + 最近 8 片」拼成临时文件再测，才是真正的当前音量。
     let parts = [];
     try {
       parts = fs.readdirSync(OUT).filter((f) => /^part_\d+\.webm$/.test(f)).sort();
-    } catch (e) { return null; }
-    if (!parts.length) return null;
-    const candidates = [];
-    if (parts.length >= 2) candidates.push(parts[parts.length - 2]);
-    candidates.push(parts[0]);
-    if (parts.length >= 1) candidates.push(parts[parts.length - 1]);
-    for (const name of candidates) {
-      const v = tryMeasureOne(path.join(OUT, name));
-      if (v !== null) return v;
+    } catch (e) { return { mv: null, frozen: false }; }
+    if (!parts.length) return { mv: null, frozen: false };
+
+    // 冻结检测：CBR 编码下静音分片大小相同但内容不同；连续 3 片字节完全相同 = 数据卡死
+    let frozen = false;
+    if (parts.length >= 3) {
+      try {
+        const crypto = require('crypto');
+        const h = parts.slice(-3).map((p) => crypto.createHash('md5').update(fs.readFileSync(path.join(OUT, p))).digest('hex'));
+        frozen = h[0] === h[1] && h[1] === h[2];
+      } catch (e) {}
     }
-    return null;
+
+    const tail = parts.length > 8 ? [parts[0]].concat(parts.slice(-8)) : parts;
+    const probe = path.join(require('os').tmpdir(), 'oto_probe.webm');
+    try {
+      const fd = fs.openSync(probe, 'w');
+      for (const p of tail) fs.writeSync(fd, fs.readFileSync(path.join(OUT, p)));
+      fs.closeSync(fd);
+    } catch (e) { return { mv: null, frozen }; }
+
+    const run = (args) => {
+      const r = require('child_process').spawnSync(
+        'ffmpeg',
+        ['-hide_banner'].concat(args).concat(['-af', 'volumedetect', '-f', 'null', '-']),
+        { encoding: 'utf8', timeout: 90000 }
+      );
+      const txt = String((r.stderr || '') + (r.stdout || ''));
+      const m = txt.match(/mean_volume:\s*(-?[\d.]+) dB/);
+      return m ? parseFloat(m[1]) : null;
+    };
+    let mv = run(['-sseof', '-20', '-i', probe]);
+    if (mv === null) mv = run(['-i', probe]);
+    return { mv, frozen };
   }
   let reloginCount = 0;
   let loginFailStreak = 0; // 连续 reload 后仍停在 /login 的次数，超过 3 次直接中止
@@ -487,13 +513,16 @@ async function stillLive() {
     // 全程持续自检（原来只查 3 次，超过 4.5 分钟后音频断了就再也发现不了）
     if (Date.now() - started > (volChecks + 1) * 90000) {
       volChecks++;
-      const mv = measureVolume();
-      console.log(`VOLUME_CHECK #${volChecks} mean_volume=${mv} dB (silent if ~-91)`);
+      const pr = measureVolume();
+      const mv = pr.mv;
+      console.log(`VOLUME_CHECK #${volChecks} mean_volume=${mv} dB frozen=${pr.frozen} (silent if ~-91)`);
       // null = 读分片失败（不是静音！），绝不能据此重启录音器，否则越修越断
-      if (mv !== null && mv < -80) {
+      // frozen = 连续 3 个分片字节完全相同，音频数据已卡死（这种时候音量可能是假的有声）
+      const dead = pr.frozen || (mv !== null && mv < -80);
+      if (dead) {
         silentStreak++;
-        console.log('AUDIO SILENT, streak =', silentStreak);
-        if (silentStreak >= 2) {
+        console.log('AUDIO SILENT/STUCK, streak =', silentStreak, 'frozen=' + pr.frozen);
+        if (silentStreak >= 2 || pr.frozen) {
           // 连续两次静音（约 3 分钟）：说明音轨已死（主播断流重连导致旧 track 失效），
           // 原地重建录音器没用，必须重新加载页面重新入场，让 WebRTC 重新建立
           console.log('PERSISTENT SILENCE -> reload page and re-enter to re-establish stream');

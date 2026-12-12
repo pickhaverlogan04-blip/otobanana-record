@@ -369,8 +369,17 @@ async function refreshRecentUploads() {
       const stepName = (steps.find((s) => s.status === 'in_progress') || {}).name || '';
       const up = steps.find((s) => /Upload to Telegram/i.test(s.name));
       const uploading = up && up.status === 'in_progress';
+      // 排队中 / 还在录制阶段的任务不放进「处理中」：
+      // 它们已经出现在上面的「🔴 正在录制」区，两个区重复显示会让人以为任务不统一。
+      if (run.status === 'queued') continue;
+      if (/\bRecord\b/i.test(stepName)) continue;
+      if (/Setup|Install|Cache|Checkout/i.test(stepName)) continue;
       // 从 run 的显示标题里提取主播名（dispatch 时传的是 streamer_name）
-      let who = String(run.display_title || run.name || '').replace(/^\s*record:\s*/i, '').split('|')[0].trim();
+      let who = String(run.display_title || run.name || '')
+        .replace(/^\s*record:\s*/i, '')
+        .replace(/\s*\[[0-9a-f]{8}\]\s*$/i, '')
+        .split('|')[0]
+        .trim();
       if (!who || who.length > 24) who = '';
       // 阶段文案：让用户一眼看懂在干什么
       let stage = 'processing';

@@ -192,6 +192,8 @@ jobs:
           STREAMER_UID: ${{ needs.check.outputs.streamer_uid }}
           MAX_SEC: ${{ github.event.inputs.max_sec }}
           PREWARM: ${{ github.event.inputs.prewarm }}
+          TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
+          TG_CHAT: ${{ secrets.TG_CHAT_ID }}
           OUT_DIR: out
           TITLE: ${{ needs.check.outputs.title }}
         run: |

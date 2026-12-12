@@ -362,6 +362,7 @@ jobs:
         env:
           TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
           TG_CHAT: ${{ secrets.TG_CHAT_ID }}
+          GH_PAT: ${{ secrets.GH_PAT }}
           WHO: ${{ needs.check.outputs.short_id }}
           SNAME: ${{ needs.check.outputs.streamer_name }}
           SUN: ${{ needs.check.outputs.streamer_username }}

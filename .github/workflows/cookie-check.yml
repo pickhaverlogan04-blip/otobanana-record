@@ -1,0 +1,43 @@
+name: cookie-check
+
+# 只检查三个账号的 cookie 结构（条数 + 字段名），不打印任何 cookie 值。
+# 用途：不跑真实录制就能知道哪个账号的登录态断了（缺 refresh_token / 条数不对）。
+on:
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Inspect cookie shape
+        env:
+          MAIN: ${{ secrets.OTO_COOKIES }}
+          ALT: ${{ secrets.OTO_COOKIES_ALT }}
+          ALT2: ${{ secrets.OTO_COOKIES_ALT2 }}
+        run: |
+          node -e '
+          const keys = [["主账号","MAIN"],["ALT","ALT"],["ALT2","ALT2"]];
+          let bad = 0;
+          for (const [label, env] of keys) {
+            const raw = process.env[env] || "";
+            if (!raw.trim()) { console.log(label + ": MISSING secret"); bad++; continue; }
+            let arr;
+            try { arr = JSON.parse(raw.replace(/^\uFEFF/, "")); } catch (e) {
+              console.log(label + ": JSON PARSE ERROR " + e.message); bad++; continue;
+            }
+            if (!Array.isArray(arr)) { console.log(label + ": not an array"); bad++; continue; }
+            const names = arr.map((c) => c && c.name).filter(Boolean);
+            const need = ["device_id", "access_token", "refresh_token"];
+            const missing = need.filter((n) => !names.includes(n));
+            const empty = arr.filter((c) => c && names.includes(c.name) && !String(c.value || "").trim()).map((c) => c.name);
+            const ok = !missing.length && !empty.length;
+            if (!ok) bad++;
+            console.log(label + ": count=" + arr.length + " names=" + names.join(",") +
+              (missing.length ? " MISSING=" + missing.join(",") : "") +
+              (empty.length ? " EMPTY=" + empty.join(",") : "") +
+              (ok ? " => OK" : " => BROKEN"));
+          }
+          console.log(bad ? "cookie-check: " + bad + " account(s) broken" : "cookie-check: all accounts OK");
+          process.exit(bad ? 2 : 0);
+          '

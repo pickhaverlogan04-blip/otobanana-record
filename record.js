@@ -21,6 +21,38 @@ try {
 }
 console.log('cookies loaded:', cookies.length);
 
+// ===== 登录态完整性自检（必须在录制前，不能等到录完静音才发现）=====
+// 缺 refresh_token 意味着 access_token 一过期就再也续不上，会一路录到登录页。
+(function assertCookiesComplete() {
+  const names = cookies.map((c) => c && c.name).filter(Boolean);
+  const need = ['device_id', 'access_token', 'refresh_token'];
+  const missing = need.filter((n) => !names.includes(n));
+  if (missing.length) {
+    const msg = `COOKIE INCOMPLETE: 缺 ${missing.join(', ')}（当前 ${names.length} 条: ${names.join(',')}）`;
+    console.log('::error::' + msg);
+    console.log(msg);
+    // 尽量告警到群里（失败也继续报错退出）
+    const tok = process.env.TG_BOT_TOKEN;
+    const chat = process.env.TG_CHAT;
+    if (tok && chat) {
+      const which = process.env.USING_ALT === '2' ? 'ALT2' : process.env.USING_ALT === '1' ? 'ALT' : '主账号';
+      const body = JSON.stringify({
+        chat_id: chat,
+        text: `⚠️ 登录态不完整，本次录制已中止\n账号：${which}\n缺失：${missing.join('、')}\n请重新登录这个账号。`,
+      });
+      fetch(`https://api.telegram.org/bot${tok}/sendMessage`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body,
+        signal: AbortSignal.timeout(15000),
+      }).catch(() => {});
+    }
+    process.exit(1);
+  }
+  console.log('cookie completeness OK (has device_id/access_token/refresh_token)');
+})();
+
+
 // 只看"主播是否在播"，并返回当前场次 id（主播中途重开直播间时 id 会变）
 async function checkLive() {
   try {
@@ -112,6 +144,24 @@ async function stillLive() {
       if (!r.ok) {
         const txt = await r.text().catch(() => '');
         console.log('refresh failed', r.status, txt.slice(0, 120));
+        // 401/403 = refresh_token 已失效，这个账号必须重新登录；宁可中止也不要录到登录页
+        if (r.status === 401 || r.status === 403) {
+          const tok = process.env.TG_BOT_TOKEN;
+          const chat = process.env.TG_CHAT;
+          if (tok && chat) {
+            const which = process.env.USING_ALT === '2' ? 'ALT2' : process.env.USING_ALT === '1' ? 'ALT' : '主账号';
+            fetch(`https://api.telegram.org/bot${tok}/sendMessage`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                chat_id: chat,
+                text: `⚠️ 账号 ${which} 的 refresh_token 已失效（HTTP ${r.status}）\n本次录制已中止，请重新登录这个账号。`,
+              }),
+              signal: AbortSignal.timeout(15000),
+            }).catch(() => {});
+          }
+          throw new Error('REFRESH_TOKEN_INVALID');
+        }
         return;
       }
       const setCookies = typeof r.headers.getSetCookie === 'function' ? r.headers.getSetCookie() : [];
@@ -139,8 +189,10 @@ async function stillLive() {
         }
       }
     } catch (e) {
-      // 写回失败必须冒泡出去中止录制，绝不能用已消耗的 token 继续（否则下一场必 401）
-      if (/SECRET_PERSIST_FAILED/.test(String(e.message || ''))) throw e;
+      // 写回失败 / refresh_token 失效都必须冒泡出去中止录制，
+      // 绝不能用坏 token 继续（否则会一路录到登录页，白录一场）
+      const m = String(e.message || '');
+      if (/SECRET_PERSIST_FAILED|REFRESH_TOKEN_INVALID/.test(m)) throw e;
       console.log('refresh err', e.message);
     }
   }

@@ -65,6 +65,14 @@
       "useAlt": "1",
       "flexible": true,
       "remainStreams": 2
+    },
+    {
+      "uid": "a0a7640a-5983-459d-afab-c9ef6534fe24",
+      "name": "オークニ・オ゛ヂルザコナイト",
+      "tag": "オークニオヂルザコナイト",
+      "useAlt": "1",
+      "flexible": true,
+      "remainStreams": 2
     }
   ]
 }

@@ -21,7 +21,8 @@
       "name": "しゅの",
       "useAlt": "2",
       "flexible": true,
-      "tag": "しゅの"
+      "tag": "しゅの",
+      "assignedAlt": "1"
     },
     {
       "uid": "53928009-faca-498b-8539-fa2ba6da75b9",
@@ -70,6 +71,15 @@
       "uid": "a0a7640a-5983-459d-afab-c9ef6534fe24",
       "name": "オークニ・オ゛ヂルザコナイト",
       "tag": "オークニオヂルザコナイト",
+      "useAlt": "1",
+      "flexible": true,
+      "remainStreams": 1,
+      "assignedAlt": "2"
+    },
+    {
+      "uid": "92df3c9d-f3fb-48ea-b516-b82e32350bc2",
+      "name": "𓏲𓎨ಇ喘にゃんこ",
+      "tag": "𓏲𓎨ಇ喘にゃんこ",
       "useAlt": "1",
       "flexible": true,
       "remainStreams": 2

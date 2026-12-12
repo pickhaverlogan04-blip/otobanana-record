@@ -35,13 +35,16 @@ jobs:
 
       - name: Audio report
         run: |
-          set -uo pipefail
+          set -u
           F=$(find /tmp/a -name 'all.webm' | head -1)
           if [ -z "$F" ]; then F=$(find /tmp/a -name 'recording*.m4a' | head -1); fi
           if [ -z "$F" ]; then F=$(find /tmp/a -name 'recording_with_chat.mp4' | head -1); fi
           echo "probe file: $F"
           ffprobe -v error -show_entries format=duration -of csv=p=0 "$F"
           echo "=== RMS per 60s (pts_time -> RMS dB) ==="
-          ffmpeg -hide_banner -nostats -i "$F" -af "astats=metadata=1:reset=60,ametadata=print:key=lavfi.astats.Overall.RMS_level" -f null - 2>&1 | grep -E 'pts_time|RMS_level' | paste - - 2>/dev/null | awk '{print $2, $4}' | head -400
+          ffmpeg -hide_banner -nostats -i "$F" -af "astats=metadata=1:reset=60,ametadata=mode=print:key=lavfi.astats.Overall.RMS_level:file=/tmp/rms.txt" -f null - >/dev/null 2>&1 || true
+          if [ -f /tmp/rms.txt ]; then grep -E 'pts_time|RMS_level' /tmp/rms.txt | paste - - | awk '{print $2, $4}' | head -c 20000; fi
+          echo ""
           echo "=== silence runs (mean < -60dB, >= 10s) ==="
-          ffmpeg -hide_banner -nostats -i "$F" -af "silencedetect=noise=-60dB:d=10" -f null - 2>&1 | grep -E 'silence_(start|end)' | head -80
+          ffmpeg -hide_banner -nostats -i "$F" -af "silencedetect=noise=-60dB:d=10" -f null - > /tmp/sil.txt 2>&1 || true
+          grep -E 'silence_(start|end)' /tmp/sil.txt | head -80 || echo "no long silence detected"

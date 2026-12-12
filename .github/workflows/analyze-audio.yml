@@ -30,11 +30,14 @@ jobs:
           mkdir -p /tmp/a && unzip -o -q /tmp/a.zip -d /tmp/a
           ls -la /tmp/a | head -20
 
+      - name: Install ffmpeg
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+
       - name: Audio report
         run: |
           set -uo pipefail
-          F=$(find /tmp/a -name 'recording*.m4a' | head -1)
-          if [ -z "$F" ]; then F=$(find /tmp/a -name '*.m4a' | head -1); fi
+          F=$(find /tmp/a -name 'all.webm' | head -1)
+          if [ -z "$F" ]; then F=$(find /tmp/a -name 'recording*.m4a' | head -1); fi
           if [ -z "$F" ]; then F=$(find /tmp/a -name 'recording_with_chat.mp4' | head -1); fi
           echo "probe file: $F"
           ffprobe -v error -show_entries format=duration -of csv=p=0 "$F"

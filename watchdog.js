@@ -1078,6 +1078,8 @@ async function dispatch(workflow, inputs) {
 
     // 先查一遍所有主播的当前状态（并发，避免串行拖慢主循环导致按钮响应卡顿）
     const liveMap = {};
+    // 账号占用表必须先声明：预热分支在下面就要读它（之前声明在后面 → 一预热就 ReferenceError 崩掉主循环）
+    const accountOwner = { '0': null, '1': null, '2': null };// three accounts
     const allS = [...STREAMERS, ...TEMP_STREAMERS];
     const results = await Promise.all(
       allS.map(async (s) => {
@@ -1101,12 +1103,13 @@ async function dispatch(workflow, inputs) {
           const lead = Math.round((new Date(res.soon.scheduledStartAt || res.soon.scheduledAt).getTime() - Date.now()) / 1000);
           console.log('PREWARM', s.name, 'scheduled in', lead + 's', 'id=' + res.soon.id);
           let alt = String(s.useAlt || '0');
+          let canDispatch = true;
           if (s.flexible) {
             const picked = ['2', '1', '0'].find((k) => !accountOwner[k]);
-            if (!picked) { console.log('ALL accounts busy, skip prewarm', s.name); }
+            if (!picked) { console.log('ALL accounts busy, skip prewarm', s.name); canDispatch = false; }
             else alt = picked;
           }
-          if (!s.flexible || alt) {
+          if (canDispatch) {
             seen.add(key);
             s.assignedAlt = alt;
             accountOwner[alt] = s.name;
@@ -1121,18 +1124,20 @@ async function dispatch(workflow, inputs) {
 
     // 统计"账号当前被谁占用"：长期主播在播算占用，临时主播已派发的任务也算占用
     // 目标是任一时刻同一个账号只服务一个直播间，避免互踢
-    const accountOwner = { '0': null, '1': null, '2': null };// three accounts
     for (const s of [...STREAMERS, ...TEMP_STREAMERS]) {
       const live = liveMap[s.uid];
-      if (!live) continue;
-      const key = s.uid + '|' + live.id;
       const assigned = s.assignedAlt !== undefined ? String(s.assignedAlt) : null;
-      // 长期主播固定占号；临时主播只有在已派发（seen 命中）时才算占用
+      // 长期主播固定占号（在播才算）
       if (!s.flexible) {
+        if (!live) continue;
         const fixed = String(s.useAlt);
         if (!accountOwner[fixed]) accountOwner[fixed] = s.name;
-      } else if (assigned !== null && seen.has(key)) {
-        if (!accountOwner[assigned]) accountOwner[assigned] = s.name;
+      } else if (assigned !== null) {
+        // 临时/灵活主播：已派发（含预热、还没开播）就占号，否则两个灵活主播会抢同一个号
+        const dispatched = live
+          ? seen.has(s.uid + '|' + live.id)
+          : Array.from(seen).some((k) => k.startsWith(s.uid + '|'));
+        if (dispatched && !accountOwner[assigned]) accountOwner[assigned] = s.name;
       }
     }
     console.log('account owners now: MAIN=' + (accountOwner['0'] || '-') + ' ALT=' + (accountOwner['1'] || '-'));

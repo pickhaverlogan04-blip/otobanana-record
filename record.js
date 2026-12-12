@@ -52,6 +52,30 @@ console.log('cookies loaded:', cookies.length);
   console.log('cookie completeness OK (has device_id/access_token/refresh_token)');
 })();
 
+// 服务端登录态失效（refresh_token 被轮换/被踢下线）时页面会跳 /login。
+// 以前这里会一直对着登录页录到直播结束，产出几十分钟空白静音才失败；
+// 现在一律立刻中止 + 群里告警，宁可没有文件也不要无声文件。
+function alertAndAbort(reason) {
+  const which = process.env.USING_ALT === '2' ? 'ALT2' : process.env.USING_ALT === '1' ? 'ALT' : '主账号';
+  console.log('::error::ACCOUNT LOGGED OUT (' + which + '): ' + reason);
+  const tok = process.env.TG_BOT_TOKEN;
+  const chat = process.env.TG_CHAT || process.env.TG_CHAT_ID;
+  if (tok && chat) {
+    try {
+      fetch(`https://api.telegram.org/bot${tok}/sendMessage`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          chat_id: chat,
+          text: `⚠️ 账号 ${which} 登录态失效，本次录制已中止\n原因：${reason}\n请重新登录这个账号，否则下一场还会失败。`,
+        }),
+        signal: AbortSignal.timeout(15000),
+      }).catch(() => {});
+    } catch (e) {}
+  }
+  process.exit(1);
+}
+
 
 // 只看"主播是否在播"，并返回当前场次 id（主播中途重开直播间时 id 会变）
 async function checkLive() {
@@ -249,7 +273,7 @@ async function stillLive() {
     // 三次都失败：必须让人知道，否则下次录制必 401
     console.log('::error::SECRET PERSIST FAILED 3x - token chain may break!');
     const tg = process.env.TG_BOT_TOKEN;
-    const chat = process.env.TG_CHAT_ID;
+    const chat = process.env.TG_CHAT || process.env.TG_CHAT_ID;
     if (tg && chat) {
       try {
         await fetch(`https://api.telegram.org/bot${tg}/sendMessage`, {
@@ -299,6 +323,16 @@ async function stillLive() {
   console.log('goto', url);
   await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 60000 }).catch((e) => console.log('goto err', e.message));
 
+  // 一进来就是登录页 = cookie 在服务端已失效，别浪费时间等下按钮
+  if (/\/login|type=login/.test(page.url())) {
+    await page.waitForTimeout(4000); // 给前端自动续期一次机会
+    if (/\/login|type=login/.test(page.url())) {
+      alertAndAbort('打开直播间被重定向到登录页 ' + page.url());
+    } else {
+      console.log('login redirect self-healed after refresh, url=' + page.url());
+    }
+  }
+
   // 入场：注入脚本 autoEnter 会在页面内反复轮询点击「確認して配信に参加する！」。
   // 这里只做确认等待（waitForFunction 在页面内轮询，不依赖 CDP 往返），并保留一次兜底点击。
   page.on('crash', () => console.log('PAGE CRASHED'));
@@ -336,6 +370,10 @@ async function stillLive() {
       new Promise((r) => setTimeout(() => r({ timeout: true }), 8000)),
     ]);
     console.log('ENTER state:', JSON.stringify(st));
+    // 入场失败且停在登录页：账号被踢/令牌失效，空录下去没有意义
+    if (!enterOk && /\/login|type=login/.test(page.url())) {
+      alertAndAbort('入场失败，页面停在登录页 ' + page.url());
+    }
   } catch (e) {
     console.log('enter err', e.message);
   }
@@ -376,6 +414,7 @@ async function stillLive() {
     return null;
   }
   let reloginCount = 0;
+  let loginFailStreak = 0; // 连续 reload 后仍停在 /login 的次数，超过 3 次直接中止
   async function ensureInRoom() {
     // 被别的设备挤下线时页面会跳到 /login，重载并重新进房
     try {
@@ -410,6 +449,15 @@ async function stillLive() {
           .catch(() => 'eval-fail');
         console.log('relogin result:', r);
         await page.waitForTimeout(5000);
+        if (/\/login|type=login/.test(page.url())) {
+          loginFailStreak++;
+          console.log('still on login page after reload, streak =', loginFailStreak);
+          if (loginFailStreak >= 3) {
+            alertAndAbort('连续 3 次重载仍在登录页，cookie 已失效 url=' + page.url());
+          }
+        } else {
+          loginFailStreak = 0;
+        }
       }
     } catch (e) {
       console.log('ensureInRoom err', e.message);

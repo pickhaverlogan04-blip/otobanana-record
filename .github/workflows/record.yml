@@ -1,5 +1,6 @@
 name: otobanana-record
-run-name: ${{ inputs.streamer_name || inputs.streamer_uid || 'auto' }}
+# 末尾带 [live_id 前8位]：watchdog 靠它判断"这场是不是已经在录了"，重启也不会重复派发
+run-name: ${{ inputs.streamer_name || inputs.streamer_uid || 'auto' }} [${{ inputs.live_short }}]
 
 on:
   schedule:
@@ -8,6 +9,10 @@ on:
     inputs:
       live_id:
         description: 'livestream post id (empty = auto detect)'
+        required: false
+        default: ''
+      live_short:
+        description: 'first 8 chars of live_id (used only for run title / dedupe)'
         required: false
         default: ''
       streamer_uid:

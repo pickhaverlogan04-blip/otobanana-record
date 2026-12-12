@@ -1022,6 +1022,45 @@ async function checkBotCommands(longPoll) {
     if (e.name !== 'TimeoutError') console.log('bot poll err', e.message);
   }
 }
+// 正在录制的 live_id 集合（record.yml 的 run-name 末尾带 [前8位]）。
+// 用途：watchdog 重启后内存里的 seen 清空，如果没有这层保护，会把正在录的场次再派一遍，
+// 两场同主播/同账号互踢 → 两边都掉登录。用户也说过"我以为没录，又加了一次"。
+let activeShortsCache = new Set();
+let activeShortsAt = 0;
+async function fetchActiveLiveShorts() {
+  try {
+    const r = await fetchWithTimeout(
+      `https://api.github.com/repos/${REPO}/actions/workflows/record.yml/runs?per_page=20`,
+      { headers: { Authorization: `Bearer ${TOKEN}`, Accept: 'application/vnd.github+json', 'User-Agent': 'watchdog' } },
+      10000
+    );
+    const j = await r.json();
+    const out = new Set();
+    for (const w of j.workflow_runs || []) {
+      if (!['in_progress', 'queued', 'pending', 'waiting'].includes(w.status)) continue;
+      const m = String(w.display_title || w.name || '').match(/\[([0-9a-f]{8})\]/i);
+      if (m) out.add(m[1].toLowerCase());
+    }
+    return out;
+  } catch (e) {
+    console.log('active record runs check err', e.message);
+    return null;
+  }
+}
+async function isLiveAlreadyRecording(liveId) {
+  const short = String(liveId || '').slice(0, 8).toLowerCase();
+  if (!short) return false;
+  if (Date.now() - activeShortsAt > 30000) {
+    const s = await fetchActiveLiveShorts();
+    if (s) { activeShortsCache = s; activeShortsAt = Date.now(); }
+  }
+  if (activeShortsCache.has(short)) return true;
+  // 缓存可能是 30 秒前的，派发前再确认一次，避免同一轮内重复
+  const fresh = await fetchActiveLiveShorts();
+  if (fresh) { activeShortsCache = fresh; activeShortsAt = Date.now(); }
+  return activeShortsCache.has(short);
+}
+
 async function dispatch(workflow, inputs) {
   const url = `https://api.github.com/repos/${REPO}/actions/workflows/${workflow}/dispatches`;
   try {
@@ -1146,12 +1185,17 @@ async function dispatch(workflow, inputs) {
             else alt = picked;
           }
           if (canDispatch) {
-            seen.add(key);
-            s.assignedAlt = alt;
-            accountOwner[alt] = s.name;
-            const okp = await dispatch('record.yml', { live_id: res.soon.id, streamer_uid: s.uid, streamer_name: s.name || '', use_alt: alt, prewarm: '1' });
-            console.log('PREWARM dispatch', s.name, okp ? 'ok' : 'failed');
-            if (!okp) { seen.delete(key); s.assignedAlt = undefined; accountOwner[alt] = null; }
+            if (await isLiveAlreadyRecording(res.soon.id)) {
+              console.log('prewarm skip, already recording', s.name, res.soon.id);
+              seen.add(key);
+            } else {
+              seen.add(key);
+              s.assignedAlt = alt;
+              accountOwner[alt] = s.name;
+              const okp = await dispatch('record.yml', { live_id: res.soon.id, live_short: String(res.soon.id).slice(0, 8), streamer_uid: s.uid, streamer_name: s.name || '', use_alt: alt, prewarm: '1' });
+              console.log('PREWARM dispatch', s.name, okp ? 'ok' : 'failed');
+              if (!okp) { seen.delete(key); s.assignedAlt = undefined; accountOwner[alt] = null; }
+            }
           }
         }
       }
@@ -1188,6 +1232,12 @@ async function dispatch(workflow, inputs) {
       const key = s.uid + '|' + live.id;
       console.log('LIVE', s.name, live.id, live.title || '');
       if (seen.has(key)) continue;
+      // 这场已经在录了（watchdog 重启 / 用户重复加任务）→ 绝不再派一遍
+      if (await isLiveAlreadyRecording(live.id)) {
+        console.log('already recording, skip dispatch', s.name, live.id);
+        seen.add(key);
+        continue;
+      }
 
       // 灵活分配：挑一个当前没被占用的账号（三个号），都忙就等
       let useAlt = String(s.useAlt || '0');
@@ -1206,7 +1256,7 @@ async function dispatch(workflow, inputs) {
       seen.add(key);
       s.assignedAlt = useAlt;
       accountOwner[useAlt] = s.name;
-      const ok = await dispatch('record.yml', { live_id: live.id, streamer_uid: s.uid, streamer_name: s.name || '', use_alt: useAlt });
+      const ok = await dispatch('record.yml', { live_id: live.id, live_short: String(live.id).slice(0, 8), streamer_uid: s.uid, streamer_name: s.name || '', use_alt: useAlt });
       if (!ok) {
         seen.delete(key);
         s.assignedAlt = undefined;

@@ -1035,6 +1035,7 @@ async function checkBotCommands(longPoll) {
 // 用途：watchdog 重启后内存里的 seen 清空，如果没有这层保护，会把正在录的场次再派一遍，
 // 两场同主播/同账号互踢 → 两边都掉登录。用户也说过"我以为没录，又加了一次"。
 let activeShortsCache = new Set();
+let activeOwnersCache = {}; // { '0'|'1'|'2': 主播名 } —— 正在录制的任务占用了哪个账号
 let activeShortsAt = 0;
 async function fetchActiveLiveShorts() {
   try {
@@ -1045,11 +1046,16 @@ async function fetchActiveLiveShorts() {
     );
     const j = await r.json();
     const out = new Set();
+    const owners = {};
     for (const w of j.workflow_runs || []) {
       if (!['in_progress', 'queued', 'pending', 'waiting'].includes(w.status)) continue;
-      const m = String(w.display_title || w.name || '').match(/\[([0-9a-f]{8})\]/i);
+      const title = String(w.display_title || w.name || '');
+      const m = title.match(/\[([0-9a-f]{8})\]/i);
       if (m) out.add(m[1].toLowerCase());
+      const u = title.match(/\[u(\d)\]/);
+      if (u) owners[u[1]] = title.replace(/\s*\[[^\]]*\]\s*$/g, ' ').replace(/\s*\[u\d\]\s*$/g, '').trim() || '录制中';
     }
+    activeOwnersCache = owners;
     return out;
   } catch (e) {
     console.log('active record runs check err', e.message);
@@ -1164,6 +1170,15 @@ async function dispatch(workflow, inputs) {
     const liveMap = {};
     // 账号占用表必须先声明：预热分支在下面就要读它（之前声明在后面 → 一预热就 ReferenceError 崩掉主循环）
     const accountOwner = { '0': null, '1': null, '2': null };// three accounts
+    // 重启后内存里的占用表是空的：用"正在录制的 run"（run-name 带 [uN]）把占用恢复回来，
+    // 否则两个灵活主播可能被分到同一个账号 → 同账号互踢 + refresh_token 竞态 401。
+    if (Date.now() - activeShortsAt > 30000) {
+      const s = await fetchActiveLiveShorts();
+      if (s) activeShortsAt = Date.now();
+    }
+    for (const [alt, owner] of Object.entries(activeOwnersCache)) {
+      if (accountOwner[alt] === null) accountOwner[alt] = owner || '录制中';
+    }
     const allS = [...STREAMERS, ...TEMP_STREAMERS];
     const results = await Promise.all(
       allS.map(async (s) => {

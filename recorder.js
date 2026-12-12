@@ -162,12 +162,27 @@
   };
 
   function fromTrack(track) {
-    if (S.trackHandled) return;
+    var tid = String((track && track.id) || '');
+    // 同一条 track 的重复事件直接忽略
+    if (S.trackHandled && S.curTrackId === tid) return;
+    // 主播断流重连 / 换音源时会来一条新的 audio track：
+    // 旧 track 不会触发 ended，它只是变成静音，而旧逻辑 S.trackHandled=true 会把新 track 丢掉，
+    // 结果就是录到中途以后全程无声（2026-12-13 实测 tracks 1→2 后 643KB 分片骤降成 4.7KB）。
+    var switching = started && S.chunks > 0 && S.curTrackId && S.curTrackId !== tid;
+    if (switching && (S.trackSwitch || 0) >= 6) return; // 防来回抖
     S.trackHandled = true;
+    S.curTrackId = tid;
+    if (switching) {
+      S.trackSwitch = (S.trackSwitch || 0) + 1;
+      console.log('[rec] new audio track, switching to ' + tid);
+    }
     try { if (track.muted) S.muted = true; } catch (e) {}
-    if (started && S.chunks > 0) return;
     try {
       // 关键：先把远端音轨挂到 <audio> 上播放，否则浏览器不会消费它，track 会一直 muted
+      var oldSink = document.getElementById('__rec_sink');
+      if (oldSink) {
+        try { oldSink.pause(); oldSink.srcObject = null; oldSink.remove(); } catch (e) {}
+      }
       var ms0 = new MediaStream([track]);
       var el = document.createElement('audio');
       el.id = '__rec_sink';

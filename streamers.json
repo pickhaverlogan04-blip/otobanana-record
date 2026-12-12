@@ -82,6 +82,15 @@
       "tag": "𓏲𓎨ಇ喘にゃんこ",
       "useAlt": "1",
       "flexible": true,
+      "remainStreams": 1,
+      "assignedAlt": "0"
+    },
+    {
+      "uid": "75a5e0c9-7614-4562-a5f7-e96388dde901",
+      "name": "75a5e0c9",
+      "tag": "75a5e0c9",
+      "useAlt": "1",
+      "flexible": true,
       "remainStreams": 2
     }
   ]

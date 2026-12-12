@@ -570,6 +570,29 @@ async function fetchStreamerName(uid) {
   }
 }
 
+// 用户可能发「主播主页链接」也可能发「直播间链接」，两者 URL 里都只有一个 uuid。
+// 直播间的 uuid 是 live id，不是主播 uid；以前直接当 uid 用 → API 404 → 名字退化成 id 前 8 位，
+// 配置里就出现 "75a5e0c9" 这种假主播。这里统一解析成真正的主播 uid。
+async function resolveStreamerUid(uuid) {
+  if (!uuid) return null;
+  try {
+    const r = await fetchWithTimeout(`https://otobanana.com/api/users/${uuid}/`, { headers: { Accept: 'application/json' } }, 10000);
+    if (r.ok) {
+      const u = await r.json();
+      if (u && !u.error) return { uid: uuid, name: u.name || '', username: u.username || u.nameId || '' };
+    }
+  } catch (e) {}
+  try {
+    const r = await fetchWithTimeout(`https://otobanana.com/api/livestreams/${uuid}`, { headers: { Accept: 'application/json' } }, 10000);
+    if (r.ok) {
+      const j = await r.json();
+      const host = j && j.host;
+      if (host && host.id) return { uid: host.id, name: host.name || '', username: host.username || '' };
+    }
+  } catch (e) {}
+  return null;
+}
+
 async function checkBotCommands(longPoll) {
   if (!TG) return;
   try {
@@ -913,16 +936,29 @@ async function checkBotCommands(longPoll) {
         continue;
       }
       // 自然语言：带链接或 uid 就加任务
-      const uid = parseUidFrom(text);
+      let uid = parseUidFrom(text);
+      // 链接里的 uuid 可能是主播 uid，也可能是直播间 live id，先解析清楚
+      let resolved = uid ? await resolveStreamerUid(uid) : null;
+      if (resolved && resolved.uid) uid = resolved.uid;
       // 只发了链接（没带任何指令词）→ 弹按钮让用户选
       const hasHint = /长期|一直|每次都|以后都|永久|本场不录|这场不录|当前不录|下一场|下场|下次开播|改成|调整为|剩\s*\d+\s*场|\d+\s*场/.test(text);
       if (!hasHint) {
-        const optsName = await fetchStreamerName(uid);
+        if (!resolved) {
+          await tgReply('❌ 没认出这个主播，请发主播主页或正在直播的链接再试一次');
+          await cleanUp();
+          continue;
+        }
+        const optsName = resolved.name || (await fetchStreamerName(uid));
         await sendOptions(uid, optsName, replyChat || TG_CHAT_ID);
         await cleanUp();
         continue;
       }
       if (!uid) continue;
+      if (!resolved) {
+        // 以前这里会静默把 id 前 8 位当名字写进配置，群里就变成"主播：75a5e0c9"
+        await tgReply('❌ 没认出这个主播，请发主播主页或正在直播的链接再试一次');
+        continue;
+      }
       // 改场次：带链接/uid 且说"改成N场 / 剩N场"
       const mChange = text.match(/改成\s*(\d+)\s*场|改\s*(\d+)\s*场|剩\s*(\d+)\s*场|调整为\s*(\d+)\s*场/);
       if (mChange) {

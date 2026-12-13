@@ -43,15 +43,6 @@
       "tag": "皎"
     },
     {
-      "uid": "a218d39a-7a56-4f05-8280-32d9299b35de",
-      "name": "まな🗽",
-      "tag": "まな",
-      "useAlt": "1",
-      "flexible": true,
-      "remainStreams": 1,
-      "assignedAlt": "2"
-    },
-    {
       "uid": "a3194833-f9c3-4198-950b-866e8f364c17",
       "name": "✨️",
       "tag": "uvzzo",
@@ -82,7 +73,8 @@
       "tag": "だる子",
       "useAlt": "1",
       "flexible": true,
-      "remainStreams": 2
+      "remainStreams": 1,
+      "assignedAlt": "2"
     }
   ]
 }

@@ -48,7 +48,7 @@
       "tag": "まな",
       "useAlt": "1",
       "flexible": true,
-      "remainStreams": 2,
+      "remainStreams": 1,
       "assignedAlt": "2"
     },
     {
@@ -67,15 +67,6 @@
       "flexible": true,
       "remainStreams": 1,
       "assignedAlt": "2"
-    },
-    {
-      "uid": "92df3c9d-f3fb-48ea-b516-b82e32350bc2",
-      "name": "𓏲𓎨ಇ喘にゃんこ",
-      "tag": "𓏲𓎨ಇ喘にゃんこ",
-      "useAlt": "1",
-      "flexible": true,
-      "remainStreams": 1,
-      "assignedAlt": "0"
     },
     {
       "uid": "a03b9c27-e2a5-4032-a0ae-5f4eb82d6959",

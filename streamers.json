@@ -66,15 +66,6 @@
       "useAlt": "2",
       "flexible": true,
       "remainStreams": 3
-    },
-    {
-      "uid": "2ee25333-630a-435a-9ac9-d064258510dd",
-      "name": "だる子。",
-      "tag": "だる子",
-      "useAlt": "1",
-      "flexible": true,
-      "remainStreams": 1,
-      "assignedAlt": "2"
     }
   ]
 }

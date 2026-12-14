@@ -73,6 +73,15 @@
       "tag": "ちわわﾟ",
       "useAlt": "1",
       "flexible": true,
+      "remainStreams": 1,
+      "assignedAlt": "1"
+    },
+    {
+      "uid": "dbe9d5aa-54b5-42b5-9cec-aa52220c9db4",
+      "name": "🐈‍⬛",
+      "tag": "072banan4",
+      "useAlt": "1",
+      "flexible": true,
       "remainStreams": 2
     }
   ]

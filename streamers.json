@@ -21,6 +21,12 @@
       "name": "ろーたーちゃん",
       "tag": "ろーたーちゃん",
       "useAlt": "0"
+    },
+    {
+      "uid": "5ae955bc-e028-4362-a041-54c23853ac3f",
+      "name": "うさぎ",
+      "tag": "うさぎ",
+      "useAlt": "0"
     }
   ],
   "temp": [
@@ -76,21 +82,13 @@
       "remainStreams": 2
     },
     {
-      "uid": "5ae955bc-e028-4362-a041-54c23853ac3f",
-      "name": "うさぎ",
-      "tag": "うさぎ",
-      "useAlt": "1",
-      "flexible": true,
-      "remainStreams": 2,
-      "assignedAlt": "2"
-    },
-    {
       "uid": "31ec66a7-ce95-4d58-a38a-25cc13fa4c5e",
       "name": "のの",
       "tag": "のの",
       "useAlt": "1",
       "flexible": true,
-      "remainStreams": 2
+      "remainStreams": 1,
+      "assignedAlt": "1"
     }
   ]
 }

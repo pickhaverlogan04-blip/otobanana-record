@@ -74,6 +74,14 @@
       "useAlt": "1",
       "flexible": true,
       "remainStreams": 2
+    },
+    {
+      "uid": "5ae955bc-e028-4362-a041-54c23853ac3f",
+      "name": "うさぎ",
+      "tag": "うさぎ",
+      "useAlt": "1",
+      "flexible": true,
+      "remainStreams": 3
     }
   ]
 }

@@ -80,15 +80,6 @@
       "useAlt": "1",
       "flexible": true,
       "remainStreams": 2
-    },
-    {
-      "uid": "31ec66a7-ce95-4d58-a38a-25cc13fa4c5e",
-      "name": "のの",
-      "tag": "のの",
-      "useAlt": "1",
-      "flexible": true,
-      "remainStreams": 1,
-      "assignedAlt": "1"
     }
   ]
 }

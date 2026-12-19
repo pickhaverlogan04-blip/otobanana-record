@@ -14,7 +14,8 @@
       "name": "かも",
       "useAlt": "1",
       "tag": "かも",
-      "flexible": true
+      "flexible": true,
+      "priority": 1
     },
     {
       "uid": "53928009-faca-498b-8539-fa2ba6da75b9",
@@ -89,5 +90,8 @@
       "flexible": true,
       "remainStreams": 3
     }
+  ],
+  "_disabledAccounts": [
+    "1"
   ]
 }

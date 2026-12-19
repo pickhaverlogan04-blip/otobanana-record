@@ -93,7 +93,5 @@
       "remainStreams": 3
     }
   ],
-  "_disabledAccounts": [
-    "1"
-  ]
+  "_disabledAccounts": []
 }

@@ -7,7 +7,9 @@
       "uid": "a28c1be1-bb11-43fc-935a-c6c85bbb40e7",
       "name": "のん",
       "useAlt": "0",
-      "tag": "のん"
+      "tag": "のん",
+      "priority": 1,
+      "flexible": true
     },
     {
       "uid": "8a1bb465-3212-4041-b051-47df7b553a8f",

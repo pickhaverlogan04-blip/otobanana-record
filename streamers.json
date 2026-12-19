@@ -31,15 +31,6 @@
   ],
   "temp": [
     {
-      "uid": "a18ac989-401a-4c9b-8249-30b5e4b574ee",
-      "name": "ろむ",
-      "useAlt": "1",
-      "flexible": true,
-      "remainStreams": 1,
-      "assignedAlt": "2",
-      "tag": "ろむ"
-    },
-    {
       "uid": "ef44d2dc-b15c-4a21-8283-f076b20b28db",
       "name": "皎",
       "useAlt": "1",

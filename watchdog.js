@@ -9,6 +9,8 @@ const MAX_CONSECUTIVE_FAIL = 12; // 连续失败 12 次（约 5 分钟）就退�
 const CFG = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, 'streamers.json'), 'utf8'));
 let STREAMERS = CFG.longTerm || [];
 let TEMP_STREAMERS = CFG.temp || [];
+// 失效的账号（如 ALT 的 refresh_token 挂了）：不参与分配，等人工恢复后从这里删掉
+let DISABLED_ACCOUNTS = (CFG._disabledAccounts || []).map(String);
 
 
 const fs = require('fs');
@@ -18,7 +20,7 @@ const CFG_PATH = path.join(__dirname, 'streamers.json');
 // 把当前清单写回仓库里的 streamers.json，保证录满移除/配额递减不会因重启丢失
 async function saveConfig() {
   try {
-    const body = JSON.stringify({ _comment: '主播清单配置。改这个文件即可增删录制任务。', _listMessageId: listMessageId, _ruleMessageId: ruleMessageId, longTerm: STREAMERS, temp: TEMP_STREAMERS }, null, 2);
+    const body = JSON.stringify({ _comment: '主播清单配置。改这个文件即可增删录制任务。', _listMessageId: listMessageId, _ruleMessageId: ruleMessageId, _disabledAccounts: DISABLED_ACCOUNTS, longTerm: STREAMERS, temp: TEMP_STREAMERS }, null, 2);
     const url = `https://api.github.com/repos/${REPO}/contents/streamers.json`;
     const headers = { Authorization: `Bearer ${TOKEN}`, Accept: 'application/vnd.github+json', 'Content-Type': 'application/json', 'User-Agent': 'watchdog' };
     const cur = await fetchWithTimeout(url, { headers });
@@ -1036,6 +1038,7 @@ async function checkBotCommands(longPoll) {
 // 两场同主播/同账号互踢 → 两边都掉登录。用户也说过"我以为没录，又加了一次"。
 let activeShortsCache = new Set();
 let activeOwnersCache = {}; // { '0'|'1'|'2': 主播名 } —— 正在录制的任务占用了哪个账号
+let activeRunsCache = []; // [{ id, who, alt }] —— 正在录制的 run，供"优先主播抢占账号"用
 let activeShortsAt = 0;
 async function fetchActiveLiveShorts() {
   try {
@@ -1047,15 +1050,19 @@ async function fetchActiveLiveShorts() {
     const j = await r.json();
     const out = new Set();
     const owners = {};
+    const runs = [];
     for (const w of j.workflow_runs || []) {
       if (!['in_progress', 'queued', 'pending', 'waiting'].includes(w.status)) continue;
       const title = String(w.display_title || w.name || '');
       const m = title.match(/\[([0-9a-f]{8})\]/i);
       if (m) out.add(m[1].toLowerCase());
       const u = title.match(/\[u(\d)\]/);
-      if (u) owners[u[1]] = title.replace(/\s*\[[^\]]*\]\s*$/g, ' ').replace(/\s*\[u\d\]\s*$/g, '').trim() || '录制中';
+      const who = title.replace(/\s*\[[0-9a-f]{8}\]\s*\[u\d\]\s*$/i, '').replace(/\s*\[[^\]]*\]\s*$/g, '').trim() || '录制中';
+      if (u) owners[u[1]] = who;
+      runs.push({ id: w.id, who, alt: u ? u[1] : null });
     }
     activeOwnersCache = owners;
+    activeRunsCache = runs;
     return out;
   } catch (e) {
     console.log('active record runs check err', e.message);
@@ -1074,6 +1081,46 @@ async function isLiveAlreadyRecording(liveId) {
   const fresh = await fetchActiveLiveShorts();
   if (fresh) { activeShortsCache = fresh; activeShortsAt = Date.now(); }
   return activeShortsCache.has(short);
+}
+
+// 优先主播（如 かも）开播但没有空闲账号时：取消一条正在录的临时任务，把账号腾出来。
+// 用户原话：「开播了如果账号不够停止当前录制，必须开播第一时间录 かも」。
+async function preemptOne(accountOwner) {
+  try {
+    const fresh = await fetchActiveLiveShorts();
+    if (fresh) { activeShortsCache = fresh; activeShortsAt = Date.now(); }
+  } catch (e) {}
+  const longNames = new Set(STREAMERS.map((x) => String(x.name)));
+  let victim = null;
+  for (const r of activeRunsCache) {
+    if (r.alt === null) continue;
+    if (longNames.has(r.who)) continue; // 不动长期主播的录制
+    if (!TEMP_STREAMERS.some((t) => String(t.name) === r.who)) continue;
+    victim = r;
+    break;
+  }
+  if (!victim) return null;
+  console.log('PREEMPT for priority: cancel temp', victim.who, 'run', victim.id, 'account', victim.alt);
+  try {
+    const r = await fetchWithTimeout(
+      `https://api.github.com/repos/${REPO}/actions/runs/${victim.id}/cancel`,
+      { method: 'POST', headers: { Authorization: `Bearer ${TOKEN}`, Accept: 'application/vnd.github+json', 'User-Agent': 'watchdog' } },
+      15000
+    );
+    console.log('PREEMPT cancel status', r.status);
+  } catch (e) {
+    console.log('PREEMPT cancel err', e.message);
+    return null;
+  }
+  // cancel 是异步的，等 concurrency 释放再派发，否则新任务会排队
+  for (let i = 0; i < 8; i++) {
+    await sleep(5000);
+    const s = await fetchActiveLiveShorts();
+    if (s) { activeShortsCache = s; activeShortsAt = Date.now(); }
+    if (!activeRunsCache.some((x) => x.id === victim.id)) break;
+  }
+  if (accountOwner[victim.alt]) accountOwner[victim.alt] = null;
+  return victim.alt;
 }
 
 async function dispatch(workflow, inputs) {
@@ -1179,6 +1226,8 @@ async function dispatch(workflow, inputs) {
     for (const [alt, owner] of Object.entries(activeOwnersCache)) {
       if (accountOwner[alt] === null) accountOwner[alt] = owner || '录制中';
     }
+    // 失效账号占位，防止被分配
+    for (const alt of DISABLED_ACCOUNTS) accountOwner[alt] = '账号不可用';
     const allS = [...STREAMERS, ...TEMP_STREAMERS];
     const results = await Promise.all(
       allS.map(async (s) => {
@@ -1190,6 +1239,8 @@ async function dispatch(workflow, inputs) {
         }
       })
     );
+    // 优先主播（priority:1）先处理，账号不够时它先抢到号
+    results.sort((a, b) => (b.s.priority ? 1 : 0) - (a.s.priority ? 1 : 0));
     for (const { s, res } of results) {
       if (!res || res.err) continue;
       roundOk = true;
@@ -1228,7 +1279,8 @@ async function dispatch(workflow, inputs) {
 
     // 统计"账号当前被谁占用"：长期主播在播算占用，临时主播已派发的任务也算占用
     // 目标是任一时刻同一个账号只服务一个直播间，避免互踢
-    for (const s of [...STREAMERS, ...TEMP_STREAMERS]) {
+    const orderedAll = [...STREAMERS, ...TEMP_STREAMERS].sort((a, b) => (b.priority ? 1 : 0) - (a.priority ? 1 : 0));
+    for (const s of orderedAll) {
       const live = liveMap[s.uid];
       const assigned = s.assignedAlt !== undefined ? String(s.assignedAlt) : null;
       // 长期主播固定占号（在播才算）
@@ -1246,7 +1298,7 @@ async function dispatch(workflow, inputs) {
     }
     console.log('account owners now: MAIN=' + (accountOwner['0'] || '-') + ' ALT=' + (accountOwner['1'] || '-'));
 
-    for (const s of [...STREAMERS, ...TEMP_STREAMERS]) {
+    for (const s of orderedAll) {
       const live = liveMap[s.uid];
       if (!live) continue;
       if (s.ignoreIds && s.ignoreIds.includes(live.id)) {
@@ -1267,8 +1319,13 @@ async function dispatch(workflow, inputs) {
       let useAlt = String(s.useAlt || '0');
       if (s.flexible) {
         // 优先用 ALT / ALT2（主号留给 のん），再落到主号
-        const order = ['2', '1', '0'];
-        const picked = order.find((k) => !accountOwner[k]);
+        const order = ['2', '1', '0'].filter((k) => !DISABLED_ACCOUNTS.includes(k));
+        let picked = order.find((k) => !accountOwner[k]);
+        // 优先主播（かも）没有空闲账号 → 停掉一条临时录制，把号腾出来
+        if (!picked && s.priority) {
+          console.log('PRIORITY', s.name, 'live but no free account -> preempt a temp recording');
+          picked = await preemptOne(accountOwner);
+        }
         if (!picked) {
           console.log('ALL accounts busy, defer', s.name, 'to next round');
           continue;

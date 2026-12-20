@@ -474,9 +474,14 @@ function buildManagePayload() {
 }
 
 
+let lastListText = '';
+let listFailStreak = 0;
+let lastListAlertAt = 0;
 async function renderList(force) {
   if (!TG) return;
   const payload = buildListPayload();
+  // 内容没变就不打 Telegram（原来每 8 秒 edit 一次，网络抖动时刷屏"清单刷新失败"）
+  if (!force && payload.text === lastListText) return;
   const body = { chat_id: TG_CHAT_ID, text: payload.text, parse_mode: 'HTML', reply_markup: payload.reply_markup, disable_web_page_preview: true };
   // 已有清单消息时：只就地编辑，失败就跳过（绝不新发，避免群里出现多条清单）
   if (listMessageId) {
@@ -489,8 +494,11 @@ async function renderList(force) {
           body: JSON.stringify({ ...body, message_id: listMessageId }),
         });
         const j = await r.json();
-        if (j.ok) return;
-        if (/message is not modified/i.test(j.description || '')) return;
+        if (j.ok || /message is not modified/i.test(j.description || '')) {
+          lastListText = payload.text;
+          listFailStreak = 0;
+          return;
+        }
         lastDesc = j.description || '';
         console.log(`edit list failed (attempt ${attempt}):`, lastDesc);
         // 只有"消息不存在/被删"才允许重建；其它错误重试
@@ -503,7 +511,13 @@ async function renderList(force) {
       }
     }
     if (!/not found|message to edit/i.test(lastDesc)) {
-      try { await sendTemp(TG_CHAT_ID, '⚠️ 清单刷新失败: ' + lastDesc.slice(0, 100), 8000); } catch (e2) {}
+      // 偶发网络失败（fetch failed）静默重试即可；连续失败且隔了 30 分钟才提醒一次，避免刷屏
+      listFailStreak++;
+      console.log('list refresh failed streak =', listFailStreak, 'lastErr =', String(lastDesc).slice(0, 120));
+      if (listFailStreak >= 5 && Date.now() - lastListAlertAt > 30 * 60 * 1000) {
+        lastListAlertAt = Date.now();
+        try { await sendTemp(TG_CHAT_ID, '⚠️ 清单已有一阵刷不出来了，我会继续重试（' + String(lastDesc).slice(0, 60) + '）', 8000); } catch (e2) {}
+      }
       return;
     }
   }
@@ -515,6 +529,8 @@ async function renderList(force) {
     });
     const j2 = await r2.json();
     if (j2.ok) {
+      lastListText = payload.text;
+      listFailStreak = 0;
       listMessageId = j2.result.message_id;
       try {
         await fetchWithTimeout(`https://api.telegram.org/bot${TG}/pinChatMessage`, {
@@ -941,11 +957,12 @@ async function checkBotCommands(longPoll) {
       }
       // 手动刷新清单（群里直接说就行）
       if (/刷新|更新|重刷/.test(text) && /清单|列表/.test(text)) {
-        await cleanUp();
         await renderList();
         await tgReply('✅ 已刷新清单');
         continue;
       }
+      // 只有带主播链接（uuid）的消息才当任务处理；普通聊天既不要回复也不要删
+      if (!parseUidFrom(text)) continue;
       // 自然语言：带链接或 uid 就加任务
       let uid = parseUidFrom(text);
       // 链接里的 uuid 可能是主播 uid，也可能是直播间 live id，先解析清楚

@@ -2,9 +2,9 @@ name: otobanana-watchdog
 
 on:
   schedule:
-    # 每 30 分钟一个兜底 run（并发组只保留 1 个 pending，不会堆积）：
-    # watchdog 意外退出后最多 30 分钟就能被重新拉起
-    - cron: '*/30 * * * *'
+    # 每 15 分钟一个兜底 run（并发组只保留 1 个 pending，不会堆积）：
+    # watchdog 意外退出后最坏 15 分钟内被重新拉起
+    - cron: '*/15 * * * *'
   workflow_dispatch:
 
 permissions:

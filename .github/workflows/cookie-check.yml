@@ -15,9 +15,10 @@ jobs:
           MAIN: ${{ secrets.OTO_COOKIES }}
           ALT: ${{ secrets.OTO_COOKIES_ALT }}
           ALT2: ${{ secrets.OTO_COOKIES_ALT2 }}
+          ALT3: ${{ secrets.OTO_COOKIES_ALT3 }}
         run: |
           node -e '
-          const keys = [["主账号","MAIN"],["ALT","ALT"],["ALT2","ALT2"]];
+          const keys = [["主账号","MAIN"],["ALT","ALT"],["ALT2","ALT2"],["ALT3","ALT3"]];
           let bad = 0;
           for (const [label, env] of keys) {
             const raw = process.env[env] || "";

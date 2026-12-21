@@ -1,6 +1,6 @@
-name: probe-oto
+﻿name: probe-oto
 
-# 临时诊断：从 GitHub runner 访问 OTO API 看 403 的响应体和头
+# 涓存椂璇婃柇锛氫粠 GitHub runner 璁块棶 OTO API 鐪?403 鐨勫搷搴斾綋鍜屽ご
 on:
   workflow_dispatch:
 
@@ -11,21 +11,22 @@ jobs:
     steps:
       - name: Probe API
         run: |
-          UID="a28c1be1-bb11-43fc-935a-c6c85bbb40e7"
+          SID="a28c1be1-bb11-43fc-935a-c6c85bbb40e7"
           echo "=== API with browser UA ==="
           curl -s -D /tmp/h1.txt -o /tmp/b1.txt -w "status=%{http_code}\n" \
             -A "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36" \
             -H "Accept: application/json" \
-            "https://otobanana.com/api/livestreams?streamerId=$UID"
+            "https://otobanana.com/api/livestreams?streamerId=$SID"
           head -20 /tmp/h1.txt
           echo "--- body ---"; head -c 600 /tmp/b1.txt; echo
           echo "=== API with curl UA ==="
-          curl -s -o /tmp/b2.txt -w "status=%{http_code}\n" "https://otobanana.com/api/livestreams?streamerId=$UID"
+          curl -s -o /tmp/b2.txt -w "status=%{http_code}\n" "https://otobanana.com/api/livestreams?streamerId=$SID"
           head -c 300 /tmp/b2.txt; echo
           echo "=== homepage ==="
           curl -s -D /tmp/h3.txt -o /tmp/b3.txt -w "status=%{http_code}\n" -A "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0.0.0 Safari/537.36" "https://otobanana.com/"
           head -10 /tmp/h3.txt
           echo "--- body ---"; head -c 200 /tmp/b3.txt; echo
           echo "=== users api ==="
-          curl -s -o /tmp/b4.txt -w "status=%{http_code}\n" -A "Mozilla/5.0" "https://otobanana.com/api/users/$UID/"
+          curl -s -o /tmp/b4.txt -w "status=%{http_code}\n" -A "Mozilla/5.0" "https://otobanana.com/api/users/$SID/"
           head -c 300 /tmp/b4.txt; echo
+

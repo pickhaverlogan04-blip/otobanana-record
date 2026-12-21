@@ -37,7 +37,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // 自检：主循环超过 3 分钟没心跳就自杀，让 self-dispatch / cron 重新拉起
 let lastBeat = Date.now();
-const STALL_MS = 180000;
+// 一轮里串行做的网络收尾（renderList / keepAlive / authHealth / refreshUploads）在网络慢时
+// 合计能超过 3 分钟 → 旧阈值 180s 会误判卡死自杀，造成监控空窗漏录。放宽到 10 分钟。
+const STALL_MS = 600000;
 setInterval(() => {
   const idle = Date.now() - lastBeat;
   if (idle > STALL_MS) {
@@ -1228,6 +1230,7 @@ async function dispatch(workflow, inputs) {
   while (Date.now() - start < MAX_RUN_MS) {
     rounds++;
     let roundOk = false;
+    lastBeat = Date.now();
 
 
     // 先查一遍所有主播的当前状态（并发，避免串行拖慢主循环导致按钮响应卡顿）

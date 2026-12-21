@@ -193,6 +193,7 @@ jobs:
           OTO_COOKIES: ${{ secrets.OTO_COOKIES }}
           OTO_COOKIES_ALT: ${{ secrets.OTO_COOKIES_ALT }}
           OTO_COOKIES_ALT2: ${{ secrets.OTO_COOKIES_ALT2 }}
+          OTO_COOKIES_ALT3: ${{ secrets.OTO_COOKIES_ALT3 }}
           GH_PAT: ${{ secrets.GH_PAT }}
           USE_ALT: ${{ github.event.inputs.use_alt }}
           STREAMER_UID: ${{ needs.check.outputs.streamer_uid }}
@@ -217,8 +218,12 @@ jobs:
           PAREC_PID=$!
           echo "parec pid=$PAREC_PID"
           # 按主播分配账号（三个号），避免两个录制同时用同一账号互踢
-          # USE_ALT: 0=主号  1=ALT  2=ALT2
-          if [ "${USE_ALT:-0}" = "2" ] && [ -n "${OTO_COOKIES_ALT2:-}" ]; then
+          # USE_ALT: 0=主号  1=ALT  2=ALT2  3=ALT3
+          if [ "${USE_ALT:-0}" = "3" ] && [ -n "${OTO_COOKIES_ALT3:-}" ]; then
+            export OTO_COOKIES="$OTO_COOKIES_ALT3"
+            export USING_ALT="3"
+            echo "using ALT3 account"
+          elif [ "${USE_ALT:-0}" = "2" ] && [ -n "${OTO_COOKIES_ALT2:-}" ]; then
             export OTO_COOKIES="$OTO_COOKIES_ALT2"
             export USING_ALT="2"
             echo "using ALT2 account"

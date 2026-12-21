@@ -35,7 +35,7 @@ console.log('cookies loaded:', cookies.length);
     const tok = process.env.TG_BOT_TOKEN;
     const chat = process.env.TG_CHAT;
     if (tok && chat) {
-      const which = process.env.USING_ALT === '2' ? 'ALT2' : process.env.USING_ALT === '1' ? 'ALT' : '主账号';
+      const which = ({ '0': '主账号', '1': 'ALT', '2': 'ALT2', '3': 'ALT3' })[process.env.USING_ALT || '0'] || ('ALT' + (process.env.USING_ALT || ''));
       const body = JSON.stringify({
         chat_id: chat,
         text: `⚠️ 登录态不完整，本次录制已中止\n账号：${which}\n缺失：${missing.join('、')}\n请重新登录这个账号。`,
@@ -56,7 +56,7 @@ console.log('cookies loaded:', cookies.length);
 // 以前这里会一直对着登录页录到直播结束，产出几十分钟空白静音才失败；
 // 现在一律立刻中止 + 群里告警，宁可没有文件也不要无声文件。
 function alertAndAbort(reason) {
-  const which = process.env.USING_ALT === '2' ? 'ALT2' : process.env.USING_ALT === '1' ? 'ALT' : '主账号';
+  const which = ({ '0': '主账号', '1': 'ALT', '2': 'ALT2', '3': 'ALT3' })[process.env.USING_ALT || '0'] || ('ALT' + (process.env.USING_ALT || ''));
   console.log('::error::ACCOUNT LOGGED OUT (' + which + '): ' + reason);
   const tok = process.env.TG_BOT_TOKEN;
   const chat = process.env.TG_CHAT || process.env.TG_CHAT_ID;
@@ -173,7 +173,7 @@ async function stillLive() {
           const tok = process.env.TG_BOT_TOKEN;
           const chat = process.env.TG_CHAT;
           if (tok && chat) {
-            const which = process.env.USING_ALT === '2' ? 'ALT2' : process.env.USING_ALT === '1' ? 'ALT' : '主账号';
+            const which = ({ '0': '主账号', '1': 'ALT', '2': 'ALT2', '3': 'ALT3' })[process.env.USING_ALT || '0'] || ('ALT' + (process.env.USING_ALT || ''));
             fetch(`https://api.telegram.org/bot${tok}/sendMessage`, {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
@@ -250,7 +250,7 @@ async function stillLive() {
         const sealed = sodium.crypto_box_seal(sodium.from_string(value), sodium.from_base64(pk.key, sodium.base64_variants.ORIGINAL));
         const b64 = sodium.to_base64(sealed, sodium.base64_variants.ORIGINAL);
         const ua = process.env.USING_ALT || '0';
-        const target = ua === '2' ? 'OTO_COOKIES_ALT2' : ua === '1' ? 'OTO_COOKIES_ALT' : 'OTO_COOKIES';
+        const target = ua === '3' ? 'OTO_COOKIES_ALT3' : ua === '2' ? 'OTO_COOKIES_ALT2' : ua === '1' ? 'OTO_COOKIES_ALT' : 'OTO_COOKIES';
         const put = await fetch(`https://api.github.com/repos/${repo}/actions/secrets/${target}`, {
           method: 'PUT',
           headers: {

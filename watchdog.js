@@ -307,7 +307,7 @@ async function checkAuthHealth(chatId) {
     }, 15000);
     if (!r.ok) return;
     const j = await r.json();
-    const names = { OTO_COOKIES: '主账号', OTO_COOKIES_ALT: 'ALT', OTO_COOKIES_ALT2: 'ALT2' };
+    const names = { OTO_COOKIES: '主账号', OTO_COOKIES_ALT: 'ALT', OTO_COOKIES_ALT2: 'ALT2', OTO_COOKIES_ALT3: 'ALT3' };
     const stale = [];
     for (const s of j.secrets || []) {
       if (!names[s.name]) continue;
@@ -1281,7 +1281,7 @@ async function dispatch(workflow, inputs) {
     // 先查一遍所有主播的当前状态（并发，避免串行拖慢主循环导致按钮响应卡顿）
     const liveMap = {};
     // 账号占用表必须先声明：预热分支在下面就要读它（之前声明在后面 → 一预热就 ReferenceError 崩掉主循环）
-    const accountOwner = { '0': null, '1': null, '2': null };// three accounts
+    const accountOwner = { '0': null, '1': null, '2': null, '3': null };// four accounts
     // 重启后内存里的占用表是空的：用"正在录制的 run"（run-name 带 [uN]）把占用恢复回来，
     // 否则两个灵活主播可能被分到同一个账号 → 同账号互踢 + refresh_token 竞态 401。
     if (Date.now() - activeShortsAt > 30000) {
@@ -1327,7 +1327,7 @@ async function dispatch(workflow, inputs) {
           let alt = String(s.useAlt || '0');
           let canDispatch = true;
           if (s.flexible) {
-            const picked = ['2', '1', '0'].find((k) => !accountOwner[k]);
+            const picked = ['3', '2', '1', '0'].find((k) => !accountOwner[k]);
             if (!picked) { console.log('ALL accounts busy, skip prewarm', s.name); canDispatch = false; }
             else alt = picked;
           }
@@ -1368,7 +1368,7 @@ async function dispatch(workflow, inputs) {
         if (dispatched && !accountOwner[assigned]) accountOwner[assigned] = s.name;
       }
     }
-    console.log('account owners now: MAIN=' + (accountOwner['0'] || '-') + ' ALT=' + (accountOwner['1'] || '-'));
+    console.log('account owners now: MAIN=' + (accountOwner['0'] || '-') + ' ALT=' + (accountOwner['1'] || '-') + ' ALT2=' + (accountOwner['2'] || '-') + ' ALT3=' + (accountOwner['3'] || '-'));
 
     for (const s of orderedAll) {
       const live = liveMap[s.uid];
@@ -1391,7 +1391,7 @@ async function dispatch(workflow, inputs) {
       let useAlt = String(s.useAlt || '0');
       if (s.flexible) {
         // 优先用 ALT / ALT2（主号留给 のん），再落到主号
-        const order = ['2', '1', '0'].filter((k) => !DISABLED_ACCOUNTS.includes(k));
+        const order = ['3', '2', '1', '0'].filter((k) => !DISABLED_ACCOUNTS.includes(k));
         let picked = order.find((k) => !accountOwner[k]);
         // 优先主播（かも）没有空闲账号 → 停掉一条临时录制，把号腾出来
         if (!picked && s.priority) {
@@ -1403,7 +1403,7 @@ async function dispatch(workflow, inputs) {
           continue;
         }
         useAlt = picked;
-        console.log('assign account for', s.name, '->', picked === '0' ? 'MAIN' : picked === '1' ? 'ALT' : 'ALT2', '(busy: MAIN=' + (accountOwner['0'] || '-') + ' ALT=' + (accountOwner['1'] || '-') + ' ALT2=' + (accountOwner['2'] || '-') + ')');
+        console.log('assign account for', s.name, '->', picked === '0' ? 'MAIN' : 'ALT' + picked, '(busy: MAIN=' + (accountOwner['0'] || '-') + ' ALT=' + (accountOwner['1'] || '-') + ' ALT2=' + (accountOwner['2'] || '-') + ' ALT3=' + (accountOwner['3'] || '-') + ')');
       }
 
       seen.add(key);

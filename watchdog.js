@@ -110,6 +110,40 @@ async function getLive(uid) {
   }
 }
 
+// 全站直播列表（一次请求拿到所有正在直播的直播间）：
+// 以前每个主播每 8 秒单独查一次（10 个主播 = 75 req/min），被平台临时 403 封过；
+// 现在每轮只查 1 次全站列表，单主播查询降到每 60 秒一次。
+async function fetchLiveList() {
+  try {
+    const map = new Map();
+    let cursor = null;
+    for (let page = 0; page < 3; page++) {
+      const url =
+        'https://otobanana.com/api/livestreams?status=live&limit=100' +
+        (cursor ? '&cursor=' + encodeURIComponent(cursor) : '');
+      const r = await fetchT(url, {
+        headers: {
+          Accept: 'application/json',
+          'User-Agent':
+            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+        },
+      });
+      if (!r.ok) {
+        console.log('live list status', r.status);
+        return map.size ? map : null;
+      }
+      const j = await r.json();
+      for (const it of j.items || []) if (it && it.streamerId) map.set(it.streamerId, it);
+      cursor = j.nextCursor || null;
+      if (!cursor) break;
+    }
+    return map;
+  } catch (e) {
+    console.log('live list err', e.message);
+    return null;
+  }
+}
+
 // 在常驻循环里直接轮询 Telegram 命令（比 cron 快得多：25 秒一次）
 const TG = process.env.TG_BOT_TOKEN;
 const TG_CHAT_ID = String(process.env.TG_CHAT || '');
@@ -1260,10 +1294,17 @@ async function dispatch(workflow, inputs) {
     // 失效账号占位，防止被分配
     for (const alt of DISABLED_ACCOUNTS) accountOwner[alt] = '账号不可用';
     const allS = [...STREAMERS, ...TEMP_STREAMERS];
+    const liveList = await fetchLiveList();
     const results = await Promise.all(
       allS.map(async (s) => {
         try {
-          const res = await getLive(s.uid);
+          const inList = liveList ? liveList.get(s.uid) : null;
+          const stale = !s._lastSingleAt || Date.now() - s._lastSingleAt > 60000;
+          if (inList && !stale) return { s, res: { live: inList, soon: null, all: [inList] } };
+          let res = await getLive(s.uid);
+          s._lastSingleAt = Date.now();
+          if ((!res || res.err) && inList) res = { live: inList, soon: null, all: [inList] };
+          else if (inList && res && !res.live) res.live = inList;
           return { s, res };
         } catch (e) {
           return { s, res: { err: e.message } };

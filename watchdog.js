@@ -1377,8 +1377,13 @@ async function dispatch(workflow, inputs) {
       consecutiveFail++;
       console.log('round failed, consecutive =', consecutiveFail);
       if (consecutiveFail >= MAX_CONSECUTIVE_FAIL) {
-        console.log('too many consecutive failures, exit to let cron restart');
-        break;
+        // 退出会留出空窗（cron 6h 才兜底，之前 403 封了约 2h 就漏录了一场）。
+        // 改成退避后继续重试：临时 403/限流过去后自动恢复监控。
+        console.log('too many consecutive failures, back off 60s and keep retrying');
+        lastBeat = Date.now();
+        await sleep(60000);
+        consecutiveFail = 0;
+        continue;
       }
     }
 

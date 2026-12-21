@@ -1,7 +1,7 @@
 name: otobanana-watchdog-guard
 
-# 外部守护：检查 watchdog 实例是否卡死（跑超过 6.5 小时还在 in_progress）
-# 内部自检（setInterval + MAX_RUN_MS）在事件循环卡死时会一起失效，所以需要外部兜底
+# 外部守护：① 没有任何活跃 watchdog 时立刻拉起一个（之前 403 导致 watchdog 失败退出，空窗 2 小时漏录）；
+# ② watchdog 实例跑超过 6.5 小时还在 in_progress 视为卡死，取消并重启。
 
 on:
   schedule:
@@ -12,15 +12,23 @@ jobs:
   guard:
     runs-on: ubuntu-latest
     steps:
-      - name: Check for stuck watchdog
+      - name: Check for stuck or missing watchdog
         env:
           GH_PAT: ${{ secrets.GH_PAT }}
         run: |
           set -uo pipefail
           REPO="$GITHUB_REPOSITORY"
-          API="https://api.github.com/repos/$REPO/actions/workflows/watchdog.yml/runs?per_page=5"
+          API="https://api.github.com/repos/$REPO/actions/workflows/watchdog.yml/runs?per_page=10"
           RESP=$(curl -sf -H "Authorization: Bearer $GH_PAT" -H "Accept: application/vnd.github+json" "$API") || { echo "fetch failed"; exit 1; }
           NOW=$(date -u +%s)
+          ACTIVE=$(echo "$RESP" | jq -r '[.workflow_runs[] | select(.status=="in_progress" or .status=="queued" or .status=="pending" or .status=="waiting")] | length')
+          echo "active watchdog runs: $ACTIVE"
+          if [ "$ACTIVE" -eq 0 ]; then
+            echo "::warning::no active watchdog instance, dispatching a new one"
+            curl -sf -X POST -H "Authorization: Bearer $GH_PAT" -H "Accept: application/vnd.github+json" \
+              -d '{"ref":"main"}' "https://api.github.com/repos/$REPO/actions/workflows/watchdog.yml/dispatches" >/dev/null || echo "::warning::restart dispatch failed"
+            exit 0
+          fi
           echo "$RESP" | jq -r '.workflow_runs[] | "\(.id) \(.status) \(.created_at)"' | while read -r ID ST CREATED; do
             [ "$ST" != "in_progress" ] && continue
             START=$(date -u -d "$CREATED" +%s)

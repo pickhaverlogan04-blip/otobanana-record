@@ -43,8 +43,19 @@ const STALL_MS = 600000;
 setInterval(() => {
   const idle = Date.now() - lastBeat;
   if (idle > STALL_MS) {
-    console.error('WATCHDOG STALLED for ' + Math.round(idle / 1000) + 's, exiting so it can restart');
-    process.exit(1);
+    console.error('WATCHDOG STALLED for ' + Math.round(idle / 1000) + 's, dispatching replacement then exiting');
+    // 退出前先自己派发一个接班实例，别等 cron/guard（空窗越短越好）
+    try {
+      Promise.race([
+        dispatch('watchdog.yml', {}),
+        new Promise((_, rej) => setTimeout(() => rej(new Error('dispatch timeout')), 8000)),
+      ])
+        .catch((e) => console.error('stall dispatch err', e.message))
+        .finally(() => process.exit(1));
+      setTimeout(() => process.exit(1), 9000);
+    } catch (e) {
+      process.exit(1);
+    }
   }
 }, 30000);
 

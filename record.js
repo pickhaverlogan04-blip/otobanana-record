@@ -208,15 +208,15 @@ async function stillLive() {
       if (changed > 0) {
         const ok = await persistCookies();
         if (!ok) {
-          // 已经消耗了 refresh_token 却没能写回 → 这次录制注定失败，直接中止
-          throw new Error('SECRET_PERSIST_FAILED');
+          // GH_PAT 失效等原因写不回 Secret：继续录（当场视频要保住），但要大声告警。
+          // 下一场可能因 Secret 里是旧 refresh_token 而需要重新登录。
+          console.log('::warning::SECRET_PERSIST_FAILED (GH_PAT invalid?) - continue recording anyway');
         }
       }
     } catch (e) {
-      // 写回失败 / refresh_token 失效都必须冒泡出去中止录制，
-      // 绝不能用坏 token 继续（否则会一路录到登录页，白录一场）
+      // refresh_token 失效必须冒泡出去中止录制（不能用坏 token 一路录到登录页）
       const m = String(e.message || '');
-      if (/SECRET_PERSIST_FAILED|REFRESH_TOKEN_INVALID/.test(m)) throw e;
+      if (/REFRESH_TOKEN_INVALID/.test(m)) throw e;
       console.log('refresh err', e.message);
     }
   }

@@ -1184,13 +1184,23 @@ async function preemptOne(accountOwner) {
   let victim = null;
   for (const r of activeRunsCache) {
     if (r.alt === null) continue;
-    if (longNames.has(r.who)) continue; // 不动长期主播的录制
+    if (longNames.has(r.who)) continue; // 先优先抢临时主播
     if (!TEMP_STREAMERS.some((t) => String(t.name) === r.who)) continue;
     victim = r;
     break;
   }
+  // 没有临时录制可抢时，为了「かも 每次开播必须录」，退而抢占非 priority 的主播（别的长期主播）
+  if (!victim) {
+    const priorityNames = new Set([...STREAMERS, ...TEMP_STREAMERS].filter((x) => x.priority).map((x) => String(x.name)));
+    for (const r of activeRunsCache) {
+      if (r.alt === null) continue;
+      if (priorityNames.has(r.who)) continue; // 优先级主播之间不互相抢
+      victim = r;
+      break;
+    }
+  }
   if (!victim) return null;
-  console.log('PREEMPT for priority: cancel temp', victim.who, 'run', victim.id, 'account', victim.alt);
+  console.log('PREEMPT for priority: cancel', victim.who, 'run', victim.id, 'account', victim.alt);
   try {
     const r = await fetchWithTimeout(
       `https://api.github.com/repos/${REPO}/actions/runs/${victim.id}/cancel`,
@@ -1325,9 +1335,18 @@ async function dispatch(workflow, inputs) {
     const results = await Promise.all(
       allS.map(async (s) => {
         try {
+          // 高优先级主播（かも/のん）：每轮单独查一次，保证开播能被第一时间发现（不依赖全站列表）
+          if (s.priority) {
+            const res = await getLive(s.uid);
+            s._lastSingleAt = Date.now();
+            return { s, res };
+          }
           const inList = liveList ? liveList.get(s.uid) : null;
           const stale = !s._lastSingleAt || Date.now() - s._lastSingleAt > 60000;
-          if (inList && !stale) return { s, res: { live: inList, soon: null, all: [inList] } };
+          // 60 秒内的单查结果还在有效期内：不在全站列表里就当作没在播（以前这里会误走单查，等于没降频）
+          if (!stale) {
+            return { s, res: inList ? { live: inList, soon: null, all: [inList] } : { live: null, soon: null } };
+          }
           let res = await getLive(s.uid);
           s._lastSingleAt = Date.now();
           if ((!res || res.err) && inList) res = { live: inList, soon: null, all: [inList] };

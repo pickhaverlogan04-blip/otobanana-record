@@ -1,0 +1,25 @@
+name: gh-token-dispatch-test
+
+# 临时验证：workflow 自带的 GITHUB_TOKEN 能否 dispatch 其他 workflow（用于去掉对 GH_PAT 的依赖）
+on:
+  workflow_dispatch:
+
+permissions:
+  actions: write
+
+jobs:
+  t:
+    runs-on: ubuntu-latest
+    steps:
+      - name: dispatch cookie-check with GITHUB_TOKEN
+        env:
+          T: ${{ github.token }}
+        run: |
+          code=$(curl -s -o /tmp/out -w "%{http_code}" -X POST \
+            -H "Authorization: Bearer $T" \
+            -H "Accept: application/vnd.github+json" \
+            -d '{"ref":"main"}' \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/workflows/cookie-check.yml/dispatches")
+          echo "dispatch status=$code"
+          cat /tmp/out || true
+          [ "$code" = "204" ] || exit 1

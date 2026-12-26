@@ -1,4 +1,7 @@
-const TOKEN = process.env.GH_PAT || process.env.GITHUB_TOKEN;
+// 监控用 Actions 自带的 GITHUB_TOKEN（每次运行自动签发、自动失效，不会像个人 token 那样过期连累监控）。
+// GITHUB_TOKEN 可以读 runs、可以 dispatch workflow（workflow_dispatch 是 GitHub 官方允许的例外），
+// 也能写仓库文件（watchdog.yml 里已给 contents: write）。GH_PAT 只留给 secrets 读取/录制里写回 cookie。
+const TOKEN = process.env.GITHUB_TOKEN || process.env.GH_PAT;
 const REPO = process.env.GITHUB_REPOSITORY;
 const SLEEP = 8000; // 8 秒一轮：更快发现开播（平台无明显限流） // 检测间隔：越小开播越快被发现（注意别太快触发平台限流）
 const MAX_RUN_MS = 5.6 * 3600 * 1000;
@@ -325,7 +328,7 @@ async function checkAuthHealth(chatId) {
   lastAuthCheckAt = Date.now();
   try {
     const r = await fetchWithTimeout(`https://api.github.com/repos/${REPO}/actions/secrets`, {
-      headers: { Authorization: `Bearer ${TOKEN}`, Accept: 'application/vnd.github+json', 'User-Agent': 'watchdog' },
+      headers: { Authorization: `Bearer ${process.env.GH_PAT || TOKEN}`, Accept: 'application/vnd.github+json', 'User-Agent': 'watchdog' },
     }, 15000);
     if (r.status === 401) await alertGhAuth('secrets');
     if (!r.ok) return;

@@ -1425,7 +1425,17 @@ async function dispatch(workflow, inputs) {
       }
       const key = s.uid + '|' + live.id;
       console.log('LIVE', s.name, live.id, live.title || '');
-      if (seen.has(key)) continue;
+      if (seen.has(key)) {
+        if (!s.priority) continue;
+        // 高优先级主播（かも/のん）：上一次派发的录制已经结束（失败/被取消）但直播还在 → 重新补录，
+        // 同一场最多补 2 次，防止死循环。否则 cancelled 后 seen 命中就再也不录，整场丢掉。
+        if (await isLiveAlreadyRecording(live.id)) continue;
+        s._retry = s._retry || {};
+        const tries = s._retry[key] || 0;
+        if (tries >= 2) continue;
+        s._retry[key] = tries + 1;
+        console.log('PRIORITY retry', s.name, live.id, 'attempt', tries + 1);
+      }
       // 这场已经在录了（watchdog 重启 / 用户重复加任务）→ 绝不再派一遍
       if (await isLiveAlreadyRecording(live.id)) {
         console.log('already recording, skip dispatch', s.name, live.id);

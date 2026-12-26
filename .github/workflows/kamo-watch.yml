@@ -1,0 +1,67 @@
+name: kamo-watch
+
+# かも 专用兜底：每 5 分钟独立检查 かも 是否在播，没在录就派发（不依赖 watchdog，也不依赖个人 token）
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+  ensure-kamo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Ensure kamo live is recorded
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node - <<'EOF'
+          const TOKEN = process.env.GH_TOKEN;
+          const REPO = process.env.GITHUB_REPOSITORY;
+          const KAMO_UID = '8a1bb465-3212-4041-b051-47df7b553a8f';
+          const KAMO_NAME = 'かも';
+          const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+          const H = { Authorization: `Bearer ${TOKEN}`, Accept: 'application/vnd.github+json', 'Content-Type': 'application/json', 'User-Agent': 'kamo-watch' };
+          const listRuns = () =>
+            fetch(`https://api.github.com/repos/${REPO}/actions/workflows/record.yml/runs?per_page=30`, { headers: H }).then((x) => x.json());
+          const activeRunsOf = (j) =>
+            (j.workflow_runs || []).filter((w) => ['in_progress', 'queued', 'pending', 'waiting'].includes(w.status));
+          (async () => {
+            const r = await fetch(`https://otobanana.com/api/livestreams?streamerId=${KAMO_UID}`, { headers: { Accept: 'application/json', 'User-Agent': 'Mozilla/5.0' } });
+            if (!r.ok) { console.log('oto api status', r.status); return; }
+            const j = await r.json();
+            const live = (j.items || []).find((x) => x.status === 'live');
+            if (!live) { console.log('kamo not live'); return; }
+            console.log('KAMO LIVE', live.id, live.title);
+            let active = activeRunsOf(await listRuns());
+            if (active.some((w) => String(w.display_title || '').startsWith('かも'))) {
+              console.log('already recording/queued by another run');
+              return;
+            }
+            // 等 12 秒再确认一次，避免和 watchdog 同时派发造成同场两条
+            await sleep(12000);
+            active = activeRunsOf(await listRuns());
+            if (active.some((w) => String(w.display_title || '').startsWith('かも'))) {
+              console.log('already recording/queued (after recheck)');
+              return;
+            }
+            const used = new Set();
+            for (const w of active) {
+              const m = String(w.display_title || '').match(/\[u(\d)\]/);
+              if (m) used.add(m[1]);
+            }
+            const alt = ['3', '2', '1', '0'].find((k) => !used.has(k));
+            if (!alt) { console.log('all accounts busy — watchdog priority preempt will handle kamo'); return; }
+            const d = await fetch(`https://api.github.com/repos/${REPO}/actions/workflows/record.yml/dispatches`, {
+              method: 'POST',
+              headers: H,
+              body: JSON.stringify({ ref: 'main', inputs: { live_id: live.id, live_short: String(live.id).slice(0, 8), streamer_uid: KAMO_UID, streamer_name: KAMO_NAME, use_alt: alt } }),
+            });
+            console.log('dispatch status', d.status, 'alt', alt);
+            if (!d.ok) { console.error('dispatch failed:', await d.text()); process.exit(1); }
+          })().catch((e) => { console.error('ERR', e.message); process.exit(1); });
+          EOF

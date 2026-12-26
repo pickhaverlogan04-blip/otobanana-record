@@ -266,6 +266,7 @@ async function keepRepoAlive() {
     const r = await fetchWithTimeout(`https://api.github.com/repos/${REPO}/contents/heartbeat.json`, {
       headers: { Authorization: `Bearer ${TOKEN}`, Accept: 'application/vnd.github+json', 'User-Agent': 'watchdog' },
     }, 15000);
+    if (r.status === 401) await alertGhAuth('keepalive');
     let sha = null;
     if (r.ok) {
       const j = await r.json();
@@ -291,8 +292,29 @@ async function keepRepoAlive() {
       body: JSON.stringify(payload),
     }, 20000);
     console.log('[alive] heartbeat committed:', put.status);
+    if (put.status === 401) await alertGhAuth('heartbeat put');
   } catch (e) {
     console.log('[alive] err', e.message);
+  }
+}
+// GitHub token（GH_PAT）失效时：持续 401，无法 dispatch 录制。立刻在群里告警（30 分钟限频），
+// 不能等用户自己发现漏录。token 失效没法完全自动换（需要用户的新 token），但发现必须自动。
+let lastGhAuthAlertAt = 0;
+async function alertGhAuth(where) {
+  console.log('[gh-auth] 401 at', where);
+  if (Date.now() - lastGhAuthAlertAt < 30 * 60 * 1000) return;
+  lastGhAuthAlertAt = Date.now();
+  try {
+    await fetchWithTimeout(`https://api.telegram.org/bot${TG}/sendMessage`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        chat_id: TG_CHAT_ID,
+        text: '⚠️ 监控用的 GitHub 令牌失效了（401），现在没法派发录制。请把新的 GitHub token 发给 AI，或更新仓库的 GH_PAT。',
+      }),
+    }, 15000);
+  } catch (e) {
+    console.log('gh auth alert err', e.message);
   }
 }
 // 登录态健康检查：Secret 的 updated_at 就是"最后一次成功刷新写回"的时间。
@@ -305,6 +327,7 @@ async function checkAuthHealth(chatId) {
     const r = await fetchWithTimeout(`https://api.github.com/repos/${REPO}/actions/secrets`, {
       headers: { Authorization: `Bearer ${TOKEN}`, Accept: 'application/vnd.github+json', 'User-Agent': 'watchdog' },
     }, 15000);
+    if (r.status === 401) await alertGhAuth('secrets');
     if (!r.ok) return;
     const j = await r.json();
     const names = { OTO_COOKIES: '主账号', OTO_COOKIES_ALT: 'ALT', OTO_COOKIES_ALT2: 'ALT2', OTO_COOKIES_ALT3: 'ALT3' };
@@ -1200,6 +1223,7 @@ async function dispatch(workflow, inputs) {
       body: JSON.stringify({ ref: 'main', inputs: inputs || {} }),
     });
     console.log('dispatch', workflow, r.status, JSON.stringify(inputs || {}));
+    if (r.status === 401) await alertGhAuth('dispatch ' + workflow);
     return r.ok;
   } catch (e) {
     console.log('dispatch err', workflow, e.message);

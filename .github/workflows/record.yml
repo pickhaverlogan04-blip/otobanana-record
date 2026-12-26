@@ -4,8 +4,6 @@ name: otobanana-record
 run-name: ${{ inputs.streamer_name || inputs.streamer_uid || 'auto' }} [${{ inputs.live_short }}] [u${{ inputs.use_alt }}]
 
 on:
-  schedule:
-    - cron: '*/5 * * * *'
   workflow_dispatch:
     inputs:
       live_id:
